@@ -18,7 +18,7 @@
 <!--
   太田ファーム 養鶏記録アプリ — スマホ画面
   index.html  v0.1.9  (2026-12-04)
-    ・グラフタブを追加（v0.1.9 実機確認後：種類のボタンを「産卵成績」に短縮、ロットの並びを本社→第2農場に）
+    ・グラフタブを追加（v0.1.9 実機確認後：産卵成績に「記録の期間／全体」の切り替え（初めは記録の期間）、見出しの鶏種を2行目に、種類のボタンを「産卵成績」に短縮、ロットの並びを本社→第2農場に）
     ・グラフタブを追加（仕様書 v1.4「産卵成績グラフ」＋杉尾さん追加の「日々の産卵数」）
       ① 産卵成績：横軸＝週齢（下に週の初日の月日）、産卵率と卵重の2つのグラフ。メーカー標準（黒線）に実績（赤線・週ごとの7日平均）を重ねる
          7日そろっていない週は白抜きの点。換羽の期間は網掛け（F1・F2）。下に最近の週の数字の表
@@ -252,7 +252,7 @@ summary::-webkit-details-marker{display:none}
 .gsw .chip{border-radius:14px;padding:0 8px}
 .gcard{margin:12px;background:var(--paper);border-radius:16px;border:2px solid var(--line);padding:10px 8px 10px}
 .gcard h3{font-size:var(--fs);margin:0 6px;line-height:1.35}
-.gcard h3 small{font-size:var(--fs-s);color:var(--sub);font-weight:500;margin-left:8px}
+.gcard h3 small{display:block;font-size:var(--fs-s);color:var(--sub);font-weight:500}
 .gcard>.meta{margin:2px 6px 0}
 .gsvg{display:block;margin-top:6px;max-width:100%}
 .glegend{display:flex;flex-wrap:wrap;gap:2px 16px;margin:4px 6px 0;font-size:18px;color:var(--sub)}
@@ -262,6 +262,8 @@ summary::-webkit-details-marker{display:none}
 .gnote{margin:8px 6px 0;font-size:18px;color:var(--sub);line-height:1.45}
 .gsub{display:flex;flex-wrap:wrap;gap:8px;margin:10px 6px 0}
 .gsub .chip{min-height:48px;padding:0 14px}
+.gspan{display:grid;grid-template-columns:1fr 1fr}
+.gspan .chip{padding:0 6px;font-size:20px;border-radius:14px}
 .gtable{width:100%;border-collapse:collapse;margin-top:10px;font-size:20px;line-height:1.3}
 .gtable th,.gtable td{padding:5px 4px;text-align:right;border-top:1px solid var(--line);white-space:nowrap}
 .gtable th{color:var(--sub);font-weight:500;font-size:18px}
@@ -589,7 +591,8 @@ const CONFIG = {
   GRAPH_CACHE_MS: 5 * 60 * 1000,   // グラフの集計を取り直す間隔（保存・削除したときはすぐ取り直す）
   GRAPH_DAYS: [30, 60, 90],        // 日々の産卵数で選べる日数
   GRAPH_AVG_MIN: 4,
-  FARM_ORDER: ['本社', '第2農場'],  // グラフタブの農場の並び（一覧タブと同じ。ここにない農場は後ろに名前順）                // 7日平均の線は、7日のうち記録がこの日数以上ある日だけ引く
+  FARM_ORDER: ['本社', '第2農場'],
+  GRAPH_SPAN: 'data',              // 産卵成績の横軸の初期表示：'data'＝記録の期間を拡大、'all'＝18週から全体  // グラフタブの農場の並び（一覧タブと同じ。ここにない農場は後ろに名前順）                // 7日平均の線は、7日のうち記録がこの日数以上ある日だけ引く
   LS_KEY: 'ohtaFarm.farmKey',
   LS_STAFF: 'ohtaFarm.staffId'
 };
@@ -623,7 +626,7 @@ const S = {
   summary: null, summaryDate: null, sumToken: 0,
   admin: null, histLimit: CONFIG.HISTORY_PAGE, hist: [], busy: false,
   // グラフ：lot＝表示中のロット、view＝perf（産卵成績）／daily（日々の産卵数）、data・at＝ロットごとの集計と取得時刻
-  g: { lot: null, view: 'perf', days: 30, mode: 'count', data: {}, at: {}, token: 0, loading: false, err: null }
+  g: { lot: null, view: 'perf', span: CONFIG.GRAPH_SPAN, days: 30, mode: 'count', data: {}, at: {}, token: 0, loading: false, err: null }
 };
 
 const $ = function (id) { return document.getElementById(id); };
@@ -1742,11 +1745,12 @@ $('gLots').addEventListener('click', function (e) {
   loadGraph();
 });
 document.addEventListener('click', function (e) {
-  const v = e.target.closest('[data-gview],[data-gdays],[data-gmode]');
+  const v = e.target.closest('[data-gview],[data-gdays],[data-gmode],[data-gspan]');
   if (!v) return;
   if (v.dataset.gview) S.g.view = v.dataset.gview;
   if (v.dataset.gdays) S.g.days = Number(v.dataset.gdays);
   if (v.dataset.gmode) S.g.mode = v.dataset.gmode;
+  if (v.dataset.gspan) S.g.span = v.dataset.gspan;
   renderGraph();
 });
 let gResizeTimer = null;
@@ -1788,7 +1792,9 @@ function chartSvg(o) {
   const X = function (v) { return L + (v - o.x0) / (o.x1 - o.x0) * pw; };
   const Y = function (v) { return T + ph - (v - o.y0) / (o.y1 - o.y0) * ph; };
   const f = function (n) { return n.toFixed(1); };
-  let s = '<svg class="gsvg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(o.label) + '">';
+  const cid = 'gclip' + (++chartSeq); // 横軸の範囲の外の線を切り取る（拡大表示のとき）
+  let s = '<svg class="gsvg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(o.label) + '">' +
+    '<defs><clipPath id="' + cid + '"><rect x="' + (L - 6) + '" y="0" width="' + (pw + 12) + '" height="' + (T + ph + 1) + '"/></clipPath></defs>';
 
   (o.bands || []).forEach(function (b) {
     const a = Math.max(X(b[0]), L), z = Math.min(X(b[1]), L + pw);
@@ -1829,6 +1835,7 @@ function chartSvg(o) {
     });
   }
 
+  s += '<g clip-path="url(#' + cid + ')">';
   o.series.forEach(function (se) {
     let path = '', prev = null;
     se.pts.forEach(function (p) {
@@ -1848,8 +1855,9 @@ function chartSvg(o) {
       });
     }
   });
-  return s + '</svg>';
+  return s + '</g></svg>';
 }
+let chartSeq = 0;
 
 // 換羽の期間（日付）→ 週齢の範囲 [始め, 終わり, 'F1']
 function moltBandsWeek(d) {
@@ -1871,9 +1879,18 @@ function perfHtml(d) {
   const nowDate = d.to || S.boot.today;
   const nowWeek = Math.floor(dayAgeOf(d, nowDate) / 7);
   const stdLast = std.length ? std[std.length - 1].weekAge : null;
-  let x0 = Math.min(std.length ? std[0].weekAge : nowWeek, wk.length ? wk[0].weekAge : nowWeek, nowWeek);
-  let x1 = Math.max(stdLast !== null ? stdLast : 0, wk.length ? wk[wk.length - 1].weekAge : 0, nowWeek);
-  if (x1 - x0 < 8) x1 = x0 + 8;
+  const zoom = S.g.span === 'data' && wk.length > 0;
+  let x0, x1;
+  if (zoom) { // 記録の期間（前後1週の余白。最低10週分の幅）
+    x0 = Math.min(wk[0].weekAge, nowWeek) - 1;
+    x1 = Math.max(wk[wk.length - 1].weekAge, nowWeek) + 1;
+    if (x1 - x0 < 10) x0 = x1 - 10;
+    if (x0 < 0) x0 = 0;
+  } else {
+    x0 = Math.min(std.length ? std[0].weekAge : nowWeek, wk.length ? wk[0].weekAge : nowWeek, nowWeek);
+    x1 = Math.max(stdLast !== null ? stdLast : 0, wk.length ? wk[wk.length - 1].weekAge : 0, nowWeek);
+    if (x1 - x0 < 8) x1 = x0 + 8;
+  }
   x0 -= 0.5; x1 += 0.5;
 
   const w = graphWidth();
@@ -1902,7 +1919,10 @@ function perfHtml(d) {
   if (!wtWk.length && !wtStd.length) {
     wtHtml = '<p class="gnote">卵重の記録・標準値はまだありません。</p>';
   } else {
-    const vals = wtWk.map(function (x) { return x.eggWeight; }).concat(wtStd.map(function (s) { return s.eggWeight; }));
+    const inX = function (wa) { return wa >= x0 && wa <= x1; }; // 見えている範囲の値だけで縦軸を決める
+    let vals = wtWk.filter(function (x) { return inX(x.weekAge); }).map(function (x) { return x.eggWeight; })
+      .concat(wtStd.filter(function (s) { return inX(s.weekAge); }).map(function (s) { return s.eggWeight; }));
+    if (!vals.length) vals = wtStd.map(function (s) { return s.eggWeight; }).concat(wtWk.map(function (x) { return x.eggWeight; }));
     const lo = Math.floor((Math.min.apply(null, vals) - 2) / 5) * 5, hi = Math.ceil((Math.max.apply(null, vals) + 2) / 5) * 5;
     wtHtml = chartSvg({
       w: w, h: 220, x0: x0, x1: x1, y0: lo, y1: hi, yStep: niceStep(hi - lo, 5), xTicks: xTicks, bands: bands, now: nowWeek,
@@ -1938,7 +1958,10 @@ function perfHtml(d) {
   }).join('');
   const table = rows ? '<table class="gtable num"><thead><tr><th>週齢</th><th>産卵率%</th><th>標準%</th><th>差</th><th>卵重g</th></tr></thead><tbody>' + rows + '</tbody></table>' : '';
 
-  return head + '<p class="meta">いま ' + esc(nowWeek) + '週（' + esc(md(nowDate)) + '）</p>' + legend +
+  const spanSw = wk.length ? '<div class="gsub gspan" role="group" aria-label="横軸の範囲">' +
+    '<button class="chip" type="button" data-gspan="data" aria-pressed="' + (S.g.span === 'data') + '">記録の期間</button>' +
+    '<button class="chip" type="button" data-gspan="all" aria-pressed="' + (S.g.span !== 'data') + '">全体（' + esc(std.length ? std[0].weekAge : x0) + '週〜）</button></div>' : '';
+  return head + '<p class="meta">いま ' + esc(nowWeek) + '週（' + esc(md(nowDate)) + '）</p>' + spanSw + legend +
     '<p class="gnote" style="margin-top:10px;color:var(--ink);font-weight:700">産卵率（%）</p>' + rateSvg +
     '<p class="gnote" style="margin-top:10px;color:var(--ink);font-weight:700">卵重（g）</p>' + wtHtml +
     table + notes.map(function (n) { return '<p class="gnote">' + esc(n) + '</p>'; }).join('') + '</div>';
