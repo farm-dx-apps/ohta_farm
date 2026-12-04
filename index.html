@@ -18,6 +18,7 @@
 <!--
   太田ファーム 養鶏記録アプリ — スマホ画面
   index.html  v0.1.9  (2026-12-04)
+    ・グラフタブを追加（v0.1.9 実機確認後：種類のボタンを「産卵成績」に短縮、ロットの並びを本社→第2農場に）
     ・グラフタブを追加（仕様書 v1.4「産卵成績グラフ」＋杉尾さん追加の「日々の産卵数」）
       ① 産卵成績：横軸＝週齢（下に週の初日の月日）、産卵率と卵重の2つのグラフ。メーカー標準（黒線）に実績（赤線・週ごとの7日平均）を重ねる
          7日そろっていない週は白抜きの点。換羽の期間は網掛け（F1・F2）。下に最近の週の数字の表
@@ -488,7 +489,7 @@ summary::-webkit-details-marker{display:none}
     <section id="tab-graph" class="tabpane hidden">
       <div id="gLots" class="glots"></div>
       <div class="gsw" role="group" aria-label="グラフの種類">
-        <button class="chip" type="button" data-gview="perf" aria-pressed="true">産卵成績（週齢）</button>
+        <button class="chip" type="button" data-gview="perf" aria-pressed="true">産卵成績</button>
         <button class="chip" type="button" data-gview="daily" aria-pressed="false">日々の産卵数</button>
       </div>
       <div id="gBody"></div>
@@ -587,7 +588,8 @@ const CONFIG = {
   HISTORY_PAGE: 50,
   GRAPH_CACHE_MS: 5 * 60 * 1000,   // グラフの集計を取り直す間隔（保存・削除したときはすぐ取り直す）
   GRAPH_DAYS: [30, 60, 90],        // 日々の産卵数で選べる日数
-  GRAPH_AVG_MIN: 4,                // 7日平均の線は、7日のうち記録がこの日数以上ある日だけ引く
+  GRAPH_AVG_MIN: 4,
+  FARM_ORDER: ['本社', '第2農場'],  // グラフタブの農場の並び（一覧タブと同じ。ここにない農場は後ろに名前順）                // 7日平均の線は、7日のうち記録がこの日数以上ある日だけ引く
   LS_KEY: 'ohtaFarm.farmKey',
   LS_STAFF: 'ohtaFarm.staffId'
 };
@@ -1675,7 +1677,13 @@ const GC = {
   GRID: '#E2D6BE', AXIS: '#6B5E52'
 };
 
-function graphLots() { return sortSummaryLots(openLots()); }
+function graphLots() {
+  const rank = function (f) { const i = CONFIG.FARM_ORDER.indexOf(f); return i < 0 ? 99 : i; };
+  return openLots().slice().sort(function (a, b) {
+    return (rank(a.farm) - rank(b.farm)) || String(a.farm).localeCompare(String(b.farm), 'ja') ||
+      String(a.lotName).localeCompare(String(b.lotName), 'ja', { numeric: true });
+  });
+}
 
 function openGraph() {
   const lots = graphLots();
