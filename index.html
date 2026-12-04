@@ -17,6 +17,15 @@
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@500;700&display=swap" rel="stylesheet">
 <!--
   太田ファーム 養鶏記録アプリ — スマホ画面
+  index.html  v0.1.8.2  (2026-12-04)
+    ・メモを画面に出す（太田ファームの社員さんから「死鶏メモが反映されず一覧でも見られない」12/4）
+      保存はされていたが、「直す」を押したときにしか見えなかった
+      - 産卵入力・死鶏入力の「この日の入力済み」に、メモを1行で表示
+      - 一覧タブの各ロットに、その日の死鶏の原因とメモ、産卵のメモを表示
+    ・一覧タブに「産卵率（50%以上の群）」を追加（高橋さん要望 12/4）
+      その日の産卵率が50%未満の群（若い群・換羽明けなど）を除いた全体の産卵率。除いた群の名前も表示
+      今までの「産卵率（全体）」はそのまま
+    ・Code.gs は v0.1.8 のまま（変更なし）
   index.html  v0.1.8.1  (2026-11-23)
     ・死鶏は「死鶏があった日だけ入力」の運用に（杉尾さん決定 11/23）。入力がないロットは 0羽として扱う
       （集計・羽数は以前から記録なし＝0羽で計算しているため、変えたのは表示だけ。0の行は自動で作らない）
@@ -209,6 +218,8 @@ summary::-webkit-details-marker{display:none}
 .kv{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;margin-top:4px}
 .kv div{font-size:var(--fs-s);color:var(--sub)}
 .kv div b{color:var(--ink);font-size:var(--fs)}
+.tot.wide{grid-column:1 / -1}
+.rownote{margin-top:6px;font-size:var(--fs-s);color:var(--ink);background:var(--warn-bg);border-radius:8px;padding:4px 10px;text-align:left;white-space:normal;word-break:break-all}
 .note-box{margin:8px 12px 0;padding:10px 14px;border-radius:12px;background:var(--warn-bg);font-size:var(--fs-s)}
 .empty{margin:28px 16px;text-align:center;color:var(--sub)}
 /* 天気（一覧タブ上部） */
@@ -511,10 +522,11 @@ summary::-webkit-details-marker{display:none}
 const CONFIG = {
   // ※GAS「デプロイを管理」から末尾まで再コピーして貼り替えること
   APP_URL: 'https://script.google.com/macros/s/AKfycbxI9H45javTzvENCldrMK3-Mkp14Jf8foAD-5B0mGaKzgT0VfQ1jJ7W6tcg8tioqSZ4SQ/exec',
-  APP_VERSION: '0.1.8.1',
+  APP_VERSION: '0.1.8.2',
   TIMEOUT_MS: 30000,
   EGG_DIFF_WARN: 0.15,             // 前日比 ±15%以上で確認を出す（数字の提示のみ・解釈はしない）
   DEAD_WARN: 30,                   // 死鶏がこの羽数以上なら確認を出す（産卵数の入れ間違い対策）
+  LOW_RATE: 50,                    // 一覧の「産卵率（50%以上の群）」：その日の産卵率がこれ未満の群を除く
   // 卵重：(トレーごとの重さkg − トレー1枚kg × 枚数) ÷ 個数 × 1000 = 1個あたりg
   TRAY_KG: 0.15, TRAY_SHEETS: 7, TRAY_EGGS: 180,
   EGG_G_MIN: 30, EGG_G_MAX: 90,    // 計算結果がこの範囲外なら重さの見直しを求める
@@ -944,6 +956,8 @@ async function loadDay(opt) {
       renderTray('egg'); renderTray('death');
       if (S.sel.egg) renderPanel('egg');
       if (S.sel.death) renderPanel('death');
+      // 一覧のメモ表示は日ごとの記録を使うので、読み込み後に描き直す
+      if (S.tab === 'list' && S.summary && S.summaryDate === date) renderSummary();
     }
   }
 }
@@ -1073,11 +1087,16 @@ function recDesc(kind, r) {
     const parts = [];
     if (r.brokenCount !== '' && r.brokenCount !== null && r.brokenCount !== undefined) parts.push('破卵' + fmt(r.brokenCount));
     if (r.collectTime) parts.push(r.collectTime + '集卵');
-    return fmt(r.eggCount) + '個' + (parts.length ? '（' + parts.join('・') + '）' : '');
+    return fmt(r.eggCount) + '個' + (parts.length ? '（' + parts.join('・') + '）' : '') + memoText(r);
   }
   // 淘汰欄は v0.1.5 で廃止。過去の記録に淘汰があるときだけ表示する
   const culled = Number(r.culledCount) || 0;
-  return '死鶏' + fmt(r.deadCount || 0) + '羽' + (culled ? '・淘汰' + fmt(culled) + '羽' : '') + (r.cause ? '（' + r.cause + '）' : '');
+  return '死鶏' + fmt(r.deadCount || 0) + '羽' + (culled ? '・淘汰' + fmt(culled) + '羽' : '') + (r.cause ? '（' + r.cause + '）' : '') + memoText(r);
+}
+// メモ（あれば「　メモ：…」）。保存されていても画面に出ていなかった（v0.1.8.2 で表示）
+function memoText(r) {
+  const n = String(r.note || '').trim();
+  return n ? '　メモ：' + n : '';
 }
 
 function renderPanel(kind) {
@@ -1494,28 +1513,53 @@ function weatherHtml() {
     '<p class="wx-src">出典：気象庁（アメダス江別・農場から約10km）。降水量・日照時間は参考値</p></div>';
 }
 
+// 一覧の各ロットに、その日の死鶏の原因・メモと産卵のメモを出す（日ごとの記録が読み込めているときだけ）
+function rowNotes(lotId) {
+  if (S.dayDate !== S.date) return '';
+  const lines = [];
+  recordsFor('death', lotId).forEach(function (r) {
+    const parts = [];
+    if (r.cause) parts.push(r.cause);
+    if (String(r.note || '').trim()) parts.push(String(r.note).trim());
+    if (parts.length) lines.push('死鶏：' + parts.join('　'));
+  });
+  recordsFor('egg', lotId).forEach(function (r) {
+    if (String(r.note || '').trim()) lines.push('産卵：' + String(r.note).trim());
+  });
+  return lines.length ? '<p class="rownote">' + lines.map(esc).join('<br>') + '</p>' : '';
+}
+
 function renderSummary() {
   const lots = S.summary.lots || [];
   const wx = weatherHtml();
   if (!lots.length) { $('sumBody').innerHTML = wx + '<p class="empty">この日に表示するロットはありません</p>'; return; }
 
   let eggs = 0, done = 0, loss = 0, rateEggs = 0, rateBirds = 0, missing = 0;
+  // 50%以上の群だけの産卵率（高橋さん要望 12/4。手書きの頃から付けていた見方）
+  let hiEggs = 0, hiBirds = 0;
+  const lowLots = [];
   lots.forEach(function (l) {
     eggs += l.eggCount; loss += l.deadToday + l.culledToday;
     if (l.eggRecordCount > 0) done++;
     if (l.layingRate !== null) {
-      rateEggs += S.boot.config.brokenIncludedInEggCount ? l.eggCount : l.eggCount + (l.brokenCount || 0);
+      const e = S.boot.config.brokenIncludedInEggCount ? l.eggCount : l.eggCount + (l.brokenCount || 0);
+      rateEggs += e;
       rateBirds += l.birdsStart;
+      if (Number(l.layingRate) >= CONFIG.LOW_RATE) { hiEggs += e; hiBirds += l.birdsStart; }
+      else lowLots.push(l.lotName);
     }
     if (l.missing && (l.missing.initialCount || l.missing.hatchDate)) missing++;
   });
   const rate = rateBirds > 0 ? Math.round(rateEggs / rateBirds * 1000) / 10 : null;
+  const hiRate = hiBirds > 0 ? Math.round(hiEggs / hiBirds * 1000) / 10 : null;
 
   let html = wx + '<div class="totals">' +
     '<div class="tot"><small>産卵数の合計</small><b class="num">' + esc(fmt(eggs)) + '<i>個</i></b></div>' +
     '<div class="tot"><small>入力済み</small><b class="num">' + esc(done) + '<i>/ ' + esc(lots.length) + ' ロット</i></b></div>' +
     '<div class="tot"><small>産卵率（全体）</small><b class="num">' + (rate === null ? '—' : esc(rate) + '<i>%</i>') + '</b></div>' +
     '<div class="tot"><small>死鶏</small><b class="num">' + esc(fmt(loss)) + '<i>羽</i></b></div>' +
+    '<div class="tot wide"><small>産卵率（' + CONFIG.LOW_RATE + '%以上の群）</small><b class="num">' + (hiRate === null ? '—' : esc(hiRate) + '<i>%</i>') + '</b>' +
+      '<small>' + (lowLots.length ? '除いた群：' + esc(lowLots.join('・')) : '除いた群はありません') + '</small></div>' +
     '</div>';
   if (missing) {
     html += '<p class="note-box">ふ化日・入舎羽数が未登録のロットが ' + esc(missing) + ' あります。そのロットは日齢・羽数・産卵率を表示できません。</p>';
@@ -1537,7 +1581,7 @@ function renderSummary() {
       // 破卵：記録がない日は「—」（Code.gs v0.1.7 は未記録を null で返す）
       '<div>破卵 <b>' + esc(l.eggRecordCount > 0 && l.brokenCount !== null && l.brokenCount !== undefined ? fmt(l.brokenCount) : '—') + '</b></div>' +
       '<div>死鶏 <b>' + esc(fmt(l.deadToday + l.culledToday)) + '</b></div>' +
-      '</div></button>';
+      '</div>' + rowNotes(l.lotId) + '</button>';
   });
   html += '</div>';
   $('sumBody').innerHTML = html;
