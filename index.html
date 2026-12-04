@@ -17,6 +17,14 @@
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@500;700&display=swap" rel="stylesheet">
 <!--
   太田ファーム 養鶏記録アプリ — スマホ画面
+  index.html  v0.1.9  (2026-12-04)
+    ・グラフタブを追加（仕様書 v1.4「産卵成績グラフ」＋杉尾さん追加の「日々の産卵数」）
+      ① 産卵成績：横軸＝週齢（下に週の初日の月日）、産卵率と卵重の2つのグラフ。メーカー標準（黒線）に実績（赤線・週ごとの7日平均）を重ねる
+         7日そろっていない週は白抜きの点。換羽の期間は網掛け（F1・F2）。下に最近の週の数字の表
+      ② 日々の産卵数：直近30/60/90日、棒＝その日の値、線＝7日平均。産卵数／産卵率を切り替え
+      グラフは外部のライブラリを使わず SVG で描く（CSP で外部スクリプトを読めないため）
+    ・メニューを5つに（産卵入力・死鶏入力・一覧・グラフ・管理）。文字の大きさを画面の幅に合わせる
+    ・Code.gs v0.1.9（chart）が必要。古いサーバーでは、グラフタブに「サーバーの更新が必要」と出るだけで他は動く
   index.html  v0.1.8.3  (2026-12-04)
     ・一覧タブの並び順を「農場ごと → ロット名の順」にそろえる
       新しく追加したロット（1-2 の新群 LOT-016）が、第2農場の下に2つ目の「本社」として出ていたため
@@ -234,6 +242,32 @@ summary::-webkit-details-marker{display:none}
 .wx .wx-msg{font-size:var(--fs-s);color:var(--ink);margin-top:2px}
 .wx .wx-src{font-size:18px;color:var(--sub);margin-top:6px;line-height:1.4}
 
+/* グラフ */
+.glots{margin:8px 12px 0}
+.gfarm{margin-top:10px}
+.gfarm h3{font-size:var(--fs-s);color:var(--sub);font-weight:500;margin-bottom:4px}
+.gfarm .chips{margin-bottom:0}
+.gsw{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 12px 0}
+.gsw .chip{border-radius:14px;padding:0 8px}
+.gcard{margin:12px;background:var(--paper);border-radius:16px;border:2px solid var(--line);padding:10px 8px 10px}
+.gcard h3{font-size:var(--fs);margin:0 6px;line-height:1.35}
+.gcard h3 small{font-size:var(--fs-s);color:var(--sub);font-weight:500;margin-left:8px}
+.gcard>.meta{margin:2px 6px 0}
+.gsvg{display:block;margin-top:6px;max-width:100%}
+.glegend{display:flex;flex-wrap:wrap;gap:2px 16px;margin:4px 6px 0;font-size:18px;color:var(--sub)}
+.glegend i{display:inline-block;width:24px;height:0;border-top:4px solid;vertical-align:middle;margin-right:6px}
+.glegend i.bar{height:14px;border-top:none;background:#E3B9BD;width:14px}
+.glegend i.band{height:14px;border-top:none;background:#F3E3B5;width:20px}
+.gnote{margin:8px 6px 0;font-size:18px;color:var(--sub);line-height:1.45}
+.gsub{display:flex;flex-wrap:wrap;gap:8px;margin:10px 6px 0}
+.gsub .chip{min-height:48px;padding:0 14px}
+.gtable{width:100%;border-collapse:collapse;margin-top:10px;font-size:20px;line-height:1.3}
+.gtable th,.gtable td{padding:5px 4px;text-align:right;border-top:1px solid var(--line);white-space:nowrap}
+.gtable th{color:var(--sub);font-weight:500;font-size:18px}
+.gtable td:first-child,.gtable th:first-child{text-align:left}
+.gtable small{font-size:15px;color:var(--sub);margin-left:2px}
+.gtable td small.d{display:block;margin-left:0}
+
 /* 管理 */
 .card{margin:16px 12px;background:var(--paper);border-radius:20px;padding:16px;border:2px solid var(--line)}
 .card h3{font-size:var(--fs);color:var(--bordeaux);margin-bottom:8px}
@@ -246,12 +280,12 @@ summary::-webkit-details-marker{display:none}
 .hist .act.delete{background:var(--err);color:#fff}
 
 /* ボトムナビ（固定枠の最下段。position:fixed は使わない） */
-.tabs{flex:none;position:relative;z-index:30;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--paper);border-top:3px solid var(--gold);padding:0 env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+.tabs{flex:none;position:relative;z-index:30;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:var(--paper);border-top:3px solid var(--gold);padding:0 env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
 #scr-app.inputting .tabs{display:none}
-.tab{min-width:0;min-height:84px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--sub);font-size:var(--fs-s);font-weight:700;white-space:nowrap}
+.tab{min-width:0;min-height:84px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--sub);font-size:clamp(15px,4.3vw,22px);font-weight:700;white-space:nowrap}
 .tab svg{flex:none;width:34px;height:34px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .tab[aria-current="page"]{color:var(--bordeaux);background:var(--gold-lt)}
-@media (min-width:800px){.tabs{grid-template-columns:repeat(4,180px);justify-content:center}}
+@media (min-width:800px){.tabs{grid-template-columns:repeat(5,150px);justify-content:center}}
 /* 横向きスマホ・高さの低いPC画面 */
 @media (max-height:520px){
   .tab{min-height:56px;flex-direction:row;gap:8px}
@@ -450,6 +484,16 @@ summary::-webkit-details-marker{display:none}
       <div id="sumBody"></div>
     </section>
 
+    <!-- グラフ -->
+    <section id="tab-graph" class="tabpane hidden">
+      <div id="gLots" class="glots"></div>
+      <div class="gsw" role="group" aria-label="グラフの種類">
+        <button class="chip" type="button" data-gview="perf" aria-pressed="true">産卵成績（週齢）</button>
+        <button class="chip" type="button" data-gview="daily" aria-pressed="false">日々の産卵数</button>
+      </div>
+      <div id="gBody"></div>
+    </section>
+
     <!-- 管理 -->
     <section id="tab-admin" class="tabpane hidden">
       <div class="card">
@@ -498,6 +542,9 @@ summary::-webkit-details-marker{display:none}
     <button class="tab" data-tab="list">
       <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M11 8h15M11 16h15M11 24h15"/><path d="M5 8h1M5 16h1M5 24h1"/></svg>一覧
     </button>
+    <button class="tab" data-tab="graph">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 5v22h22"/><path d="M9 21l6-7 5 4 7-9"/></svg>グラフ
+    </button>
     <button class="tab" data-tab="admin">
       <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="11" cy="16" r="5"/><path d="M16 16h11M23 16v4M27 16v3"/></svg>管理
     </button>
@@ -527,7 +574,7 @@ summary::-webkit-details-marker{display:none}
 const CONFIG = {
   // ※GAS「デプロイを管理」から末尾まで再コピーして貼り替えること
   APP_URL: 'https://script.google.com/macros/s/AKfycbxI9H45javTzvENCldrMK3-Mkp14Jf8foAD-5B0mGaKzgT0VfQ1jJ7W6tcg8tioqSZ4SQ/exec',
-  APP_VERSION: '0.1.8.3',
+  APP_VERSION: '0.1.9',
   TIMEOUT_MS: 30000,
   EGG_DIFF_WARN: 0.15,             // 前日比 ±15%以上で確認を出す（数字の提示のみ・解釈はしない）
   DEAD_WARN: 30,                   // 死鶏がこの羽数以上なら確認を出す（産卵数の入れ間違い対策）
@@ -538,6 +585,9 @@ const CONFIG = {
   REBOOT_AFTER_MS: 60 * 60 * 1000, // 1時間以上たって画面に戻ったらマスタ・今日の日付を取り直す
   REFRESH_MIN_MS: 5000,            // 裏での取り直しは5秒に1回まで
   HISTORY_PAGE: 50,
+  GRAPH_CACHE_MS: 5 * 60 * 1000,   // グラフの集計を取り直す間隔（保存・削除したときはすぐ取り直す）
+  GRAPH_DAYS: [30, 60, 90],        // 日々の産卵数で選べる日数
+  GRAPH_AVG_MIN: 4,                // 7日平均の線は、7日のうち記録がこの日数以上ある日だけ引く
   LS_KEY: 'ohtaFarm.farmKey',
   LS_STAFF: 'ohtaFarm.staffId'
 };
@@ -569,7 +619,9 @@ const S = {
   sel: { egg: null, death: null }, edit: { egg: null, death: null },
   trayScroll: { egg: 0, death: 0 },
   summary: null, summaryDate: null, sumToken: 0,
-  admin: null, histLimit: CONFIG.HISTORY_PAGE, hist: [], busy: false
+  admin: null, histLimit: CONFIG.HISTORY_PAGE, hist: [], busy: false,
+  // グラフ：lot＝表示中のロット、view＝perf（産卵成績）／daily（日々の産卵数）、data・at＝ロットごとの集計と取得時刻
+  g: { lot: null, view: 'perf', days: 30, mode: 'count', data: {}, at: {}, token: 0, loading: false, err: null }
 };
 
 const $ = function (id) { return document.getElementById(id); };
@@ -872,6 +924,7 @@ async function onResume() {
   }
   if (!inputting() && S.date !== S.boot.today) { setDate(S.boot.today); return; }
   if (S.tab === 'list') loadSummary();
+  else if (S.tab === 'graph') loadGraph();
   else refreshDay(true);
 }
 document.addEventListener('visibilitychange', function () {
@@ -917,11 +970,12 @@ function switchTab(tab) {
   document.querySelectorAll('.tab').forEach(function (b) {
     if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
-  $('top').classList.toggle('no-date', tab === 'admin');
+  $('top').classList.toggle('no-date', tab === 'admin' || tab === 'graph'); // グラフは日付を使わない
   renderHeader();
   updateMode();
   if (tab === 'list') loadSummary();
   if (tab === 'admin') renderAdmin();
+  if (tab === 'graph') openGraph();
   if (KIND[tab]) refreshDay();
   mainEl.scrollTop = 0;
 }
@@ -1284,13 +1338,13 @@ function upsertLocal(kind, rec) {
   const arr = kind === 'egg' ? S.eggs : S.deaths;
   const i = arr.findIndex(function (r) { return sameId(r.recordId, rec.recordId); });
   if (i >= 0) arr[i] = rec; else arr.unshift(rec);
-  S.summaryDate = null;
+  S.summaryDate = null; S.g.at = {};
 }
 function removeLocal(kind, id) {
   const arr = kind === 'egg' ? S.eggs : S.deaths;
   const i = arr.findIndex(function (r) { return sameId(r.recordId, id); });
   if (i >= 0) arr.splice(i, 1);
-  S.summaryDate = null;
+  S.summaryDate = null; S.g.at = {};
 }
 
 async function saveRecord(kind, data) {
@@ -1611,6 +1665,366 @@ $('sumBody').addEventListener('click', function (e) {
 });
 
 // ============================================================
+// グラフ（v0.1.9）
+//   ① 産卵成績：週齢ごとの7日平均（赤）とメーカー標準（黒）。産卵率・卵重の2つ
+//   ② 日々の産卵数：直近30/60/90日。棒＝その日、線＝7日平均。産卵数／産卵率を切り替え
+//   集計は Code.gs の chart が行う（羽数・産卵率は一覧と同じ計算）。ここでは描くだけ
+// ============================================================
+const GC = {
+  RED: '#C0262D', STD: '#2B2018', BAR: '#E3B9BD', MOLT: '#F3E3B5', MOLT_TXT: '#8B2635',
+  GRID: '#E2D6BE', AXIS: '#6B5E52'
+};
+
+function graphLots() { return sortSummaryLots(openLots()); }
+
+function openGraph() {
+  const lots = graphLots();
+  if (!S.g.lot || !lots.some(function (l) { return l.lotId === S.g.lot; })) S.g.lot = lots.length ? lots[0].lotId : null;
+  renderGraphLots();
+  renderGraph();
+  loadGraph();
+}
+
+function renderGraphLots() {
+  const farms = [];
+  graphLots().forEach(function (l) {
+    let f = farms.find(function (x) { return x.name === l.farm; });
+    if (!f) { f = { name: l.farm, lots: [] }; farms.push(f); }
+    f.lots.push(l);
+  });
+  $('gLots').innerHTML = farms.length ? farms.map(function (f) {
+    return '<div class="gfarm"><h3>' + esc(f.name) + '</h3><div class="chips">' + f.lots.map(function (l) {
+      return '<button class="chip" type="button" data-glot="' + esc(l.lotId) + '" aria-pressed="' + (l.lotId === S.g.lot) + '">' + esc(l.lotName) + '</button>';
+    }).join('') + '</div></div>';
+  }).join('') : '<p class="empty">ロットが登録されていません</p>';
+}
+
+// force=true：5分以内でも取り直す
+async function loadGraph(force) {
+  const id = S.g.lot;
+  if (!id || !S.key) return;
+  const have = !!S.g.data[id];
+  if (have && !force && S.g.at[id] && Date.now() - S.g.at[id] < CONFIG.GRAPH_CACHE_MS) return;
+  const token = ++S.g.token;
+  S.g.err = null;
+  if (!have) { S.g.loading = true; renderGraph(); }
+  try {
+    const d = await api('chart', { lotId: id });
+    S.g.data[id] = d; S.g.at[id] = Date.now();
+  } catch (err) {
+    if (token !== S.g.token) return;
+    if (err.code === 'UNKNOWN_ACTION') S.g.err = 'サーバーの更新（Code.gs v0.1.9）がまだのため、グラフを表示できません。管理者に連絡してください';
+    else if (have && isNetErr(err)) { /* 裏の取り直しの通信失敗は、今の表示を残す */ }
+    else { S.g.err = err.message; handleErr(err); }
+  } finally {
+    if (token === S.g.token) {
+      S.g.loading = false;
+      if (S.tab === 'graph' && S.g.lot === id) renderGraph();
+    }
+  }
+}
+
+$('gLots').addEventListener('click', function (e) {
+  const b = e.target.closest('[data-glot]');
+  if (!b || b.dataset.glot === S.g.lot) return;
+  S.g.lot = b.dataset.glot;
+  S.g.err = null;
+  renderGraphLots();
+  renderGraph();
+  loadGraph();
+});
+document.addEventListener('click', function (e) {
+  const v = e.target.closest('[data-gview],[data-gdays],[data-gmode]');
+  if (!v) return;
+  if (v.dataset.gview) S.g.view = v.dataset.gview;
+  if (v.dataset.gdays) S.g.days = Number(v.dataset.gdays);
+  if (v.dataset.gmode) S.g.mode = v.dataset.gmode;
+  renderGraph();
+});
+let gResizeTimer = null;
+window.addEventListener('resize', function () {
+  clearTimeout(gResizeTimer);
+  gResizeTimer = setTimeout(function () { if (S.tab === 'graph' && S.boot) renderGraph(); }, 200);
+});
+
+function renderGraph() {
+  document.querySelectorAll('[data-gview]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.gview === S.g.view)); });
+  const box = $('gBody');
+  const lot = S.g.lot ? lotOf(S.g.lot) : null;
+  if (!lot) { box.innerHTML = ''; return; }
+  const d = S.g.data[lot.lotId];
+  const err = S.g.err ? '<p class="note-box">' + esc(S.g.err) + '</p>' : '';
+  if (!d) { box.innerHTML = err || '<p class="empty">読み込んでいます…</p>'; return; }
+  box.innerHTML = err + (S.g.view === 'perf' ? perfHtml(d) : dailyHtml(d));
+}
+
+// ---------- 日付・週齢の小道具 ----------
+function dnum(s) { const p = s.split('-').map(Number); return Math.round(Date.UTC(p[0], p[1] - 1, p[2]) / 86400000); }
+function md(s) { const p = String(s).split('-').map(Number); return p[1] + '/' + p[2]; }
+function dayAgeOf(d, date) { return dnum(date) - dnum(d.lot.hatchDate) + d.config.dayAgeOffset; }
+function weekStart(d, wk) { return addDays(d.lot.hatchDate, wk * 7 - d.config.dayAgeOffset); }
+function graphWidth() { return Math.max(280, Math.min($('gBody').clientWidth - 44, 860)); }
+function niceStep(range, maxTicks) {
+  const raw = range / Math.max(1, maxTicks);
+  const p = Math.pow(10, Math.floor(Math.log10(raw)));
+  const m = [1, 2, 5, 10].find(function (x) { return x * p >= raw; });
+  return m * p;
+}
+function r1(v) { return v === null || v === undefined ? '—' : (Math.round(v * 10) / 10).toFixed(1); }
+
+// ---------- SVG のグラフ（折れ線・棒・網掛け） ----------
+// o: { w, h, x0, x1, y0, y1, yStep, xTicks:[{x,label,sub}], bands:[[a,b,label]], bars:[[x,y]], series:[{pts,color,width,dash,gap,markers,hollow}], label }
+function chartSvg(o) {
+  const W = o.w, H = o.h, L = 46, R = 10, T = 14, B = o.xTicks.some(function (t) { return t.sub; }) ? 46 : 30;
+  const pw = W - L - R, ph = H - T - B;
+  const X = function (v) { return L + (v - o.x0) / (o.x1 - o.x0) * pw; };
+  const Y = function (v) { return T + ph - (v - o.y0) / (o.y1 - o.y0) * ph; };
+  const f = function (n) { return n.toFixed(1); };
+  let s = '<svg class="gsvg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(o.label) + '">';
+
+  (o.bands || []).forEach(function (b) {
+    const a = Math.max(X(b[0]), L), z = Math.min(X(b[1]), L + pw);
+    if (z <= a) return;
+    s += '<rect x="' + f(a) + '" y="' + T + '" width="' + f(z - a) + '" height="' + f(ph) + '" fill="' + GC.MOLT + '"/>';
+    if (b[2]) s += '<text x="' + f(a + 3) + '" y="' + (T + 15) + '" font-size="14" font-weight="700" fill="' + GC.MOLT_TXT + '">' + esc(b[2]) + '</text>';
+  });
+
+  for (let v = o.y0; v <= o.y1 + 1e-9; v += o.yStep) {
+    const y = Y(v);
+    s += '<line x1="' + L + '" x2="' + (L + pw) + '" y1="' + f(y) + '" y2="' + f(y) + '" stroke="' + GC.GRID + '" stroke-width="1"/>' +
+      '<text x="' + (L - 6) + '" y="' + f(y + 5) + '" font-size="15" text-anchor="end" fill="' + GC.AXIS + '">' + esc(Math.round(v * 10) / 10) + '</text>';
+  }
+  o.xTicks.forEach(function (t) {
+    const x = X(t.x);
+    if (x < L - 1 || x > L + pw + 1) return;
+    const anc = x > L + pw - 20 ? 'end' : x < L + 20 ? 'start' : 'middle'; // 端の文字が切れないように
+    const tx = anc === 'end' ? Math.min(x + 8, W - 2) : anc === 'start' ? Math.max(x - 8, 2) : x;
+    s += '<line x1="' + f(x) + '" x2="' + f(x) + '" y1="' + (T + ph) + '" y2="' + (T + ph + 5) + '" stroke="' + GC.AXIS + '"/>' +
+      '<text x="' + f(tx) + '" y="' + (T + ph + 21) + '" font-size="15" text-anchor="' + anc + '" fill="' + GC.AXIS + '">' + esc(t.label) + '</text>' +
+      (t.sub ? '<text x="' + f(tx) + '" y="' + (T + ph + 39) + '" font-size="13" text-anchor="' + anc + '" fill="' + GC.AXIS + '">' + esc(t.sub) + '</text>' : '');
+  });
+  s += '<line x1="' + L + '" x2="' + (L + pw) + '" y1="' + (T + ph) + '" y2="' + (T + ph) + '" stroke="' + GC.AXIS + '" stroke-width="1.5"/>';
+  if (o.now !== undefined && o.now !== null) { // いまの週齢に縦の点線
+    const x = X(o.now);
+    if (x >= L && x <= L + pw) {
+      s += '<line x1="' + f(x) + '" x2="' + f(x) + '" y1="' + T + '" y2="' + (T + ph) + '" stroke="' + GC.AXIS + '" stroke-width="1.5" stroke-dasharray="4 4"/>' +
+        '<text x="' + f(x > L + pw - 40 ? x - 4 : x + 4) + '" y="' + (T + ph - 6) + '" font-size="14" font-weight="700" text-anchor="' + (x > L + pw - 40 ? 'end' : 'start') + '" fill="' + GC.AXIS + '">いま</text>';
+    }
+  }
+
+  if (o.bars) {
+    const bw = Math.max(2, pw / (o.x1 - o.x0) * 0.72);
+    o.bars.forEach(function (b) {
+      if (b[1] === null || b[1] === undefined) return;
+      const y = Y(Math.min(Math.max(b[1], o.y0), o.y1));
+      s += '<rect x="' + f(X(b[0]) - bw / 2) + '" y="' + f(y) + '" width="' + f(bw) + '" height="' + f(Math.max(0, Y(o.y0) - y)) + '" fill="' + GC.BAR + '"/>';
+    });
+  }
+
+  o.series.forEach(function (se) {
+    let path = '', prev = null;
+    se.pts.forEach(function (p) {
+      if (p[1] === null || p[1] === undefined) { prev = null; return; }
+      path += (prev !== null && (!se.gap || p[0] - prev <= se.gap) ? 'L' : 'M') + f(X(p[0])) + ' ' + f(Y(p[1]));
+      prev = p[0];
+    });
+    if (path) {
+      s += '<path d="' + path + '" fill="none" stroke="' + se.color + '" stroke-width="' + se.width + '" stroke-linejoin="round" stroke-linecap="round"' +
+        (se.dash ? ' stroke-dasharray="' + se.dash + '"' : '') + '/>';
+    }
+    if (se.markers) {
+      se.pts.forEach(function (p, i) {
+        if (p[1] === null || p[1] === undefined) return;
+        const hollow = se.hollow && se.hollow(i);
+        s += '<circle cx="' + f(X(p[0])) + '" cy="' + f(Y(p[1])) + '" r="4.5" fill="' + (hollow ? '#fff' : se.color) + '" stroke="' + se.color + '" stroke-width="2"/>';
+      });
+    }
+  });
+  return s + '</svg>';
+}
+
+// 換羽の期間（日付）→ 週齢の範囲 [始め, 終わり, 'F1']
+function moltBandsWeek(d) {
+  const end = d.to || S.boot.today;
+  return (d.molts || []).map(function (m) {
+    const e = m.endDate && m.endDate < end ? m.endDate : end;
+    return [dayAgeOf(d, m.startDate) / 7, (dayAgeOf(d, e) + 1) / 7, m.label];
+  });
+}
+
+// ---------- ① 産卵成績（週齢） ----------
+function perfHtml(d) {
+  const lot = d.lot;
+  const head = '<div class="gcard"><h3>' + esc(lot.lotName) + '<small>' + esc(lot.farm + ' ' + lot.house + '号舎 ' + (BREED[lot.breed] || lot.breed)) + '</small></h3>';
+  if (!lot.hatchDate) return head + '<p class="gnote">ふ化日が登録されていないため、週齢のグラフを表示できません。</p></div>';
+
+  const std = d.standard || [];
+  const wk = (d.weekly || []).filter(function (w) { return w.weekAge >= 0; });
+  const nowDate = d.to || S.boot.today;
+  const nowWeek = Math.floor(dayAgeOf(d, nowDate) / 7);
+  const stdLast = std.length ? std[std.length - 1].weekAge : null;
+  let x0 = Math.min(std.length ? std[0].weekAge : nowWeek, wk.length ? wk[0].weekAge : nowWeek, nowWeek);
+  let x1 = Math.max(stdLast !== null ? stdLast : 0, wk.length ? wk[wk.length - 1].weekAge : 0, nowWeek);
+  if (x1 - x0 < 8) x1 = x0 + 8;
+  x0 -= 0.5; x1 += 0.5;
+
+  const w = graphWidth();
+  const step = [1, 2, 4, 5, 10, 20].find(function (s) { return (x1 - x0) / s <= w / 58; }) || 20;
+  const xTicks = [];
+  for (let t = Math.ceil(x0 / step) * step; t <= x1; t += step) xTicks.push({ x: t, label: t + '週', sub: md(weekStart(d, t)) });
+  const bands = moltBandsWeek(d);
+  const partial = function (list) { return function (i) { return list[i].days < 7; }; };
+
+  // 産卵率
+  const rateWk = wk.filter(function (x) { return x.layingRate !== null; });
+  const rateMax = Math.max(100, Math.max.apply(null, rateWk.map(function (x) { return x.layingRate; }).concat([0])));
+  const rateSvg = chartSvg({
+    w: w, h: 260, x0: x0, x1: x1, y0: 0, y1: Math.ceil(rateMax / 10) * 10, yStep: 20, xTicks: xTicks, bands: bands, now: nowWeek,
+    label: '産卵率（%）の週齢ごとのグラフ。黒は標準、赤は実績',
+    series: [
+      { pts: std.map(function (s) { return [s.weekAge, s.henDayRate]; }), color: GC.STD, width: 2.5, gap: 1 },
+      { pts: rateWk.map(function (x) { return [x.weekAge, x.layingRate]; }), color: GC.RED, width: 3, gap: 1, markers: true, hollow: partial(rateWk) }
+    ]
+  });
+
+  // 卵重
+  const wtWk = wk.filter(function (x) { return x.eggWeight !== null; });
+  const wtStd = std.filter(function (s) { return s.eggWeight !== null; });
+  let wtHtml;
+  if (!wtWk.length && !wtStd.length) {
+    wtHtml = '<p class="gnote">卵重の記録・標準値はまだありません。</p>';
+  } else {
+    const vals = wtWk.map(function (x) { return x.eggWeight; }).concat(wtStd.map(function (s) { return s.eggWeight; }));
+    const lo = Math.floor((Math.min.apply(null, vals) - 2) / 5) * 5, hi = Math.ceil((Math.max.apply(null, vals) + 2) / 5) * 5;
+    wtHtml = chartSvg({
+      w: w, h: 220, x0: x0, x1: x1, y0: lo, y1: hi, yStep: niceStep(hi - lo, 5), xTicks: xTicks, bands: bands, now: nowWeek,
+      label: '卵重（g）の週齢ごとのグラフ。黒は標準、赤は実績',
+      series: [
+        { pts: wtStd.map(function (s) { return [s.weekAge, s.eggWeight]; }), color: GC.STD, width: 2.5, gap: 1 },
+        { pts: wtWk.map(function (x) { return [x.weekAge, x.eggWeight]; }), color: GC.RED, width: 3, gap: 1, markers: true, hollow: partial(wtWk) }
+      ]
+    }) + (wtWk.length ? '' : '<p class="gnote">卵重の記録はまだありません（黒線は標準）。</p>');
+  }
+
+  const legend = '<div class="glegend"><span><i style="border-color:' + GC.STD + '"></i>標準（メーカー）</span>' +
+    '<span><i style="border-color:' + GC.RED + '"></i>実績（7日平均）</span>' +
+    (bands.length ? '<span><i class="band"></i>換羽</span>' : '') + '</div>';
+
+  const notes = [];
+  if (d.from) notes.push('実績は、アプリに記録を始めた ' + md(d.from) + ' からです。白抜きの点は、7日そろっていない週の平均です。');
+  else notes.push('産卵の記録はまだありません。黒線（標準）だけを表示しています。');
+  if (!std.length) notes.push('この鶏種（' + (BREED[lot.breed] || lot.breed) + '）の標準値は登録されていません。');
+  else if (nowWeek > stdLast) notes.push('メーカーの標準値は ' + stdLast + '週までのため、黒線はそこで終わります。');
+  (d.molts || []).forEach(function (m) {
+    notes.push('換羽 ' + m.label + '：' + md(m.startDate) + '〜' + (m.endDate ? md(m.endDate) : '（終了日 未登録）'));
+  });
+
+  // 最近の週の表（新しい順に6週）
+  const rows = wk.slice(-6).reverse().map(function (x) {
+    const diff = x.layingRate !== null && x.std.henDayRate !== null ? Math.round((x.layingRate - x.std.henDayRate) * 10) / 10 : null;
+    return '<tr><td>' + esc(x.weekAge) + '週<small class="d">' + esc(md(x.startDate)) + '〜</small></td>' +
+      '<td>' + esc(r1(x.layingRate)) + (x.days < 7 ? '<small>' + esc(x.days) + '日</small>' : '') + '</td>' +
+      '<td>' + esc(r1(x.std.henDayRate)) + '</td>' +
+      '<td>' + esc(diff === null ? '—' : (diff > 0 ? '+' : '') + diff.toFixed(1)) + '</td>' +
+      '<td>' + esc(r1(x.eggWeight)) + '</td></tr>';
+  }).join('');
+  const table = rows ? '<table class="gtable num"><thead><tr><th>週齢</th><th>産卵率%</th><th>標準%</th><th>差</th><th>卵重g</th></tr></thead><tbody>' + rows + '</tbody></table>' : '';
+
+  return head + '<p class="meta">いま ' + esc(nowWeek) + '週（' + esc(md(nowDate)) + '）</p>' + legend +
+    '<p class="gnote" style="margin-top:10px;color:var(--ink);font-weight:700">産卵率（%）</p>' + rateSvg +
+    '<p class="gnote" style="margin-top:10px;color:var(--ink);font-weight:700">卵重（g）</p>' + wtHtml +
+    table + notes.map(function (n) { return '<p class="gnote">' + esc(n) + '</p>'; }).join('') + '</div>';
+}
+
+// ---------- ② 日々の産卵数 ----------
+function dailyHtml(d) {
+  const lot = d.lot;
+  const rateMode = S.g.mode === 'rate';
+  const sub = '<div class="gsub" role="group" aria-label="表示する日数">' + CONFIG.GRAPH_DAYS.map(function (n) {
+      return '<button class="chip" type="button" data-gdays="' + n + '" aria-pressed="' + (S.g.days === n) + '">' + n + '日</button>';
+    }).join('') + '</div>' +
+    '<div class="gsub" role="group" aria-label="表示する値">' +
+    '<button class="chip" type="button" data-gmode="count" aria-pressed="' + !rateMode + '">産卵数</button>' +
+    '<button class="chip" type="button" data-gmode="rate" aria-pressed="' + rateMode + '">産卵率</button></div>';
+  const head = '<div class="gcard"><h3>' + esc(lot.lotName) + '<small>' + esc(lot.farm + ' ' + lot.house + '号舎 ' + (BREED[lot.breed] || lot.breed)) + '</small></h3>' + sub;
+  if (!d.from) return head + '<p class="gnote">産卵の記録はまだありません。</p></div>';
+
+  const by = {};
+  (d.daily || []).forEach(function (x) { by[x.date] = x; });
+  const to = d.to;
+  const n = S.g.days;
+  const from = addDays(to, -(n - 1));
+  const list = [];
+  for (let i = 0; i < n; i++) {
+    const dt = addDays(from, i);
+    list.push(by[dt] || { date: dt, eggCount: null, brokenCount: null, layingRate: null, birdsStart: null, molt: null });
+  }
+  // 換羽中の産卵ゼロは空白（産卵率の計算と同じ扱い）
+  const valOf = function (x) {
+    if (x.eggCount === null) return null;
+    if (x.molt && x.layingRate === null) return null;
+    return rateMode ? x.layingRate : x.eggCount;
+  };
+  const layOf = function (x) { return d.config.brokenIncludedInEggCount ? x.eggCount : x.eggCount + (x.brokenCount || 0); };
+  // 7日平均（その日を含む前7日。記録が GRAPH_AVG_MIN 日以上ある日だけ）
+  const avgOf = function (date) {
+    let sum = 0, birds = 0, cnt = 0;
+    for (let k = 0; k < 7; k++) {
+      const x = by[addDays(date, -k)];
+      if (!x || valOf(x) === null) continue;
+      cnt++;
+      if (rateMode) { if (x.birdsStart > 0) { sum += layOf(x); birds += x.birdsStart; } }
+      else sum += x.eggCount;
+    }
+    if (cnt < CONFIG.GRAPH_AVG_MIN) return null;
+    if (rateMode) return birds > 0 ? Math.round(sum / birds * 1000) / 10 : null;
+    return Math.round(sum / cnt);
+  };
+  const bars = list.map(function (x, i) { return [i, valOf(x)]; });
+  const avg = list.map(function (x, i) { return [i, avgOf(x.date)]; });
+
+  const vals = bars.concat(avg).map(function (b) { return b[1]; }).filter(function (v) { return v !== null; });
+  const vmax = vals.length ? Math.max.apply(null, vals) : 0;
+  let y1, yStep;
+  if (rateMode) { y1 = Math.max(100, Math.ceil(vmax / 10) * 10); yStep = 20; }
+  else { yStep = niceStep(Math.max(vmax, 10), 5); y1 = Math.max(yStep, Math.ceil(vmax / yStep) * yStep); }
+
+  const xStep = n <= 30 ? 7 : 14;
+  const xTicks = [];
+  for (let i = n - 1; i >= 0; i -= xStep) xTicks.push({ x: i, label: md(list[i].date) });
+
+  // 換羽の日をまとめて網掛け
+  const bands = [];
+  list.forEach(function (x, i) {
+    if (!x.molt) return;
+    const last = bands[bands.length - 1];
+    if (last && last[3] === i - 1 && last[2] === x.molt) { last[1] = i + 0.5; last[3] = i; }
+    else bands.push([i - 0.5, i + 0.5, x.molt, i]);
+  });
+
+  const svg = chartSvg({
+    w: graphWidth(), h: 260, x0: -0.5, x1: n - 0.5, y0: 0, y1: y1, yStep: yStep, xTicks: xTicks, bands: bands, bars: bars,
+    label: (rateMode ? '産卵率' : '産卵数') + 'の直近' + n + '日のグラフ。棒はその日、線は7日平均',
+    series: [{ pts: avg, color: GC.RED, width: 3 }]
+  });
+  const legend = '<div class="glegend"><span><i class="bar"></i>その日の' + (rateMode ? '産卵率' : '産卵数') + '</span>' +
+    '<span><i style="border-color:' + GC.RED + '"></i>7日平均</span>' + (bands.length ? '<span><i class="band"></i>換羽</span>' : '') + '</div>';
+
+  // 最近7日の表（新しい順）
+  const rows = list.slice(-7).reverse().map(function (x) {
+    return '<tr><td>' + esc(fmtDate(x.date).replace(/^\d+月/, '')) + '</td><td>' + esc(x.eggCount === null ? '—' : fmt(x.eggCount)) + '</td>' +
+      '<td>' + esc(x.layingRate === null ? '—' : r1(x.layingRate)) + '</td><td>' + esc(fmt(x.birdsStart)) + '</td></tr>';
+  }).join('');
+  const table = '<table class="gtable num"><thead><tr><th>日付</th><th>産卵数</th><th>産卵率%</th><th>羽数</th></tr></thead><tbody>' + rows + '</tbody></table>';
+
+  const notes = ['線は、その日を含む前7日のうち記録が' + CONFIG.GRAPH_AVG_MIN + '日以上ある日だけ引いています。'];
+  if (d.from > from) notes.unshift('記録は ' + md(d.from) + ' からです。');
+
+  return head + legend + '<p class="gnote" style="margin-top:10px;color:var(--ink);font-weight:700">' + (rateMode ? '産卵率（%）' : '産卵数（個）') + '</p>' +
+    svg + table + notes.map(function (t) { return '<p class="gnote">' + esc(t) + '</p>'; }).join('') + '</div>';
+}
+
+// ============================================================
 // 管理
 // ============================================================
 function renderAdmin() {
@@ -1719,7 +2133,7 @@ $('histList').addEventListener('click', async function (e) {
   try {
     await api('restore', { sheet: h.sheetName, id: h.recordId, pin: S.admin.pin }, { loading: '元に戻しています…' });
     toast('元に戻しました：' + lotLabel(rec.lotId) + (rec.date ? ' ' + fmtDate(rec.date) : ''), 'ok');
-    S.summaryDate = null;
+    S.summaryDate = null; S.g.at = {};
     loadHistory();
     loadDay();
   } catch (err) { handleErr(err); }
