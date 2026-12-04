@@ -17,6 +17,17 @@
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@500;700&display=swap" rel="stylesheet">
 <!--
   太田ファーム 養鶏記録アプリ — スマホ画面
+  index.html  v0.1.10  (2026-12-04)
+    ・強制換羽の登録（仕様書 v1.4「強制換羽管理」・11/27 要望 #2）
+      管理タブ（PIN を入れたあと）に「強制換羽の登録」。ロットを選び、開始日・絶食終了日・産卵再開日・終了日・メモを登録・修正・削除
+      終了日が空の間は「換羽中」。開始日の順に 1回目 F1、2回目 F2
+    ・「換羽中」の表示を換羽の登録からそろえて出す（今までは産卵入力・死鶏入力だけ lotMaster の状態を見ていて、一覧とずれていた）
+      換羽中は「換羽中 F1」、換羽が終わったあとも「F1」を出し続ける（何回目の産卵期の群かが分かるように）
+    ・グラフタブに「換羽」を追加（仕様書の「換羽専用グラフ」）
+      横軸＝換羽の開始日からの日数、縦軸＝日ごとの産卵率。換羽期間の網掛け、絶食終了・産卵再開の縦線、F1・F2 を重ねて比べられる
+      換羽中で産卵ゼロの日は空白。下に日付・日数・最低の産卵率・50%に戻った日の表
+    ・変更の履歴に、換羽とロットの項目（開始日・終了日・ロット名・状態など）の変更も出す
+    ・Code.gs v0.1.10 が必要（換羽の保存は管理者 PIN が必要になったため）。古いサーバーでも他の画面は動く
   index.html  v0.1.9  (2026-12-04)
     ・グラフタブを追加（v0.1.9 実機確認後：産卵成績に「記録の期間／全体」の切り替え（初めは記録の期間）、見出しの鶏種を2行目に、種類のボタンを「産卵成績」に短縮、ロットの並びを本社→第2農場に）
     ・グラフタブを追加（仕様書 v1.4「産卵成績グラフ」＋杉尾さん追加の「日々の産卵数」）
@@ -163,7 +174,10 @@ main{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;oversc
 .egg.done{background:var(--gold);border-color:var(--gold)}
 .egg.done small{color:var(--ink);font-weight:700}
 .egg.sel{border-color:var(--bordeaux);border-width:5px;transform:translateY(-3px)}
-.egg.molt::after{content:'換羽';font-size:18px;color:var(--bordeaux);font-weight:700;line-height:1}
+.egg .mtag{font-size:15px;line-height:1.2;color:var(--bordeaux);font-weight:700;white-space:nowrap}
+.egg .mtag.after{color:var(--sub);font-weight:500}
+.egg.molt{border-style:dashed;border-color:var(--bordeaux)}
+.egg.molt.sel{border-style:solid}
 @media (min-width:600px){.tray{margin:0 12px;padding:14px 12px;gap:12px 10px}}
 
 /* 入力パネル（全画面） */
@@ -229,6 +243,7 @@ summary::-webkit-details-marker{display:none}
 .row h4{font-size:var(--fs-l);display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;line-height:1.3}
 .row h4 small{font-size:var(--fs-s);color:var(--sub);font-weight:500}
 .row h4 em{font-style:normal;font-size:20px;background:var(--warn-bg);border-radius:8px;padding:0 8px}
+.row h4 em.f{background:none;border:2px solid var(--line);color:var(--sub);font-weight:500}
 .kv{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;margin-top:4px}
 .kv div{font-size:var(--fs-s);color:var(--sub)}
 .kv div b{color:var(--ink);font-size:var(--fs)}
@@ -248,8 +263,9 @@ summary::-webkit-details-marker{display:none}
 .gfarm{margin-top:10px}
 .gfarm h3{font-size:var(--fs-s);color:var(--sub);font-weight:500;margin-bottom:4px}
 .gfarm .chips{margin-bottom:0}
-.gsw{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 12px 0}
-.gsw .chip{border-radius:14px;padding:0 8px}
+.gsw{display:grid;grid-template-columns:4fr 5fr 3fr;gap:8px;margin:14px 12px 0}
+.gsw .chip{border-radius:14px;padding:0 6px;line-height:1.2}
+.gtable td i.sw{display:inline-block;width:14px;height:4px;vertical-align:middle;margin-right:4px}
 .gcard{margin:12px;background:var(--paper);border-radius:16px;border:2px solid var(--line);padding:10px 8px 10px}
 .gcard h3{font-size:var(--fs);margin:0 6px;line-height:1.35}
 .gcard h3 small{display:block;font-size:var(--fs-s);color:var(--sub);font-weight:500}
@@ -276,6 +292,17 @@ summary::-webkit-details-marker{display:none}
 .card h3{font-size:var(--fs);color:var(--bordeaux);margin-bottom:8px}
 .card .btn{margin-top:12px}
 .hist{border-top:1px solid var(--line);padding:10px 0}
+#mLots .gfarm h3{font-size:var(--fs-s);color:var(--sub);margin-bottom:6px}
+#mLots .chip small.mchip{display:block;font-size:14px;font-weight:500;line-height:1.1}
+#mLots .chip[aria-pressed="true"] small.mchip{color:#fff}
+.mhead{margin-top:14px;font-size:var(--fs);color:var(--ink)}
+.mitem{border-top:1px solid var(--line);padding:10px 0}
+.mitem.on{background:var(--gold-lt);border-radius:10px;padding:10px 8px}
+.mitem .h1{font-weight:700}
+.mitem .h1 b{color:var(--bordeaux)}
+.mform{margin-top:14px;border-top:3px solid var(--bordeaux);padding-top:10px}
+.mform h4{font-size:var(--fs);color:var(--bordeaux)}
+.mform input[type="date"]{font-size:var(--fs);font-family:inherit}
 .hist:first-child{border-top:none}
 .hist .h1{font-weight:700}
 .hist .h2{font-size:var(--fs-s);color:var(--sub)}
@@ -493,6 +520,7 @@ summary::-webkit-details-marker{display:none}
       <div class="gsw" role="group" aria-label="グラフの種類">
         <button class="chip" type="button" data-gview="perf" aria-pressed="true">産卵成績</button>
         <button class="chip" type="button" data-gview="daily" aria-pressed="false">日々の産卵数</button>
+        <button class="chip" type="button" data-gview="molt" aria-pressed="false">換羽</button>
       </div>
       <div id="gBody"></div>
     </section>
@@ -516,6 +544,13 @@ summary::-webkit-details-marker{display:none}
       <div id="admNotAdmin" class="card hidden">
         <h3>管理者メニュー</h3>
         <p class="meta">記録の削除と変更の履歴は、管理者だけが使えます。</p>
+      </div>
+
+      <div id="admMolt" class="card hidden">
+        <h3>強制換羽の登録</h3>
+        <p class="meta">ロットを選んで、換羽の日付を入れてください。終了日が空の間は「換羽中」になります。開始日の古い順に 1回目が F1、2回目が F2 です。グラフタブの「換羽」で前後の産卵率を見られます。</p>
+        <div id="mLots"></div>
+        <div id="mBody"></div>
       </div>
 
       <div id="admOpen" class="card hidden">
@@ -577,7 +612,7 @@ summary::-webkit-details-marker{display:none}
 const CONFIG = {
   // ※GAS「デプロイを管理」から末尾まで再コピーして貼り替えること
   APP_URL: 'https://script.google.com/macros/s/AKfycbxI9H45javTzvENCldrMK3-Mkp14Jf8foAD-5B0mGaKzgT0VfQ1jJ7W6tcg8tioqSZ4SQ/exec',
-  APP_VERSION: '0.1.9',
+  APP_VERSION: '0.1.10',
   TIMEOUT_MS: 30000,
   EGG_DIFF_WARN: 0.15,             // 前日比 ±15%以上で確認を出す（数字の提示のみ・解釈はしない）
   DEAD_WARN: 30,                   // 死鶏がこの羽数以上なら確認を出す（産卵数の入れ間違い対策）
@@ -605,8 +640,19 @@ const SHEET_JA = { eggRecords: '産卵', deathRecords: '死鶏', molting: '換�
 const ACT_JA = { create: '入力', update: '修正', delete: '削除', restore: '復元' };
 const FIELD_JA = {
   date: '日付', lotId: 'ロット', eggCount: '産卵数', brokenCount: '破卵', avgEggWeight: '平均卵重',
-  collectTime: '集卵時刻', note: 'メモ', deadCount: '死鶏', culledCount: '淘汰', cause: '原因', staffId: '入力者'
+  collectTime: '集卵時刻', note: 'メモ', deadCount: '死鶏', culledCount: '淘汰', cause: '原因', staffId: '入力者',
+  // 換羽（v0.1.10）
+  startDate: '開始日', fastEndDate: '絶食終了日', layingResumeDate: '産卵再開日', endDate: '終了日',
+  // ロット（v0.1.10。エディタの関数で変えたときも履歴に差分が出るように）
+  lotName: 'ロット名', status: '状態', closedDate: 'ロット終了日', hatchDate: 'ふ化日', placementDate: '導入日',
+  initialCount: '入舎羽数', capacity: '定員', breed: '鶏種', house: '舎', farm: '農場'
 };
+// 換羽の4つの日付（管理タブの登録画面・換羽グラフで使う）
+const MOLT_FIELDS = [
+  { key: 'startDate', ja: '開始日', need: true }, { key: 'fastEndDate', ja: '絶食終了日' },
+  { key: 'layingResumeDate', ja: '産卵再開日' }, { key: 'endDate', ja: '終了日' }
+];
+const MOLT_COLORS = ['#C0262D', '#2F6FA8', '#3C8A4B', '#8A5BB0']; // F1・F2・F3・F4 の線の色
 const KIND = {
   egg:   { sheet: 'eggRecords',   tray: 'eggTray',   pick: 'eggPick',   panel: 'eggPanel',   first: 'eggCount',
            fields: ['eggCount', 'brokenCount', 'collectTime', 'trayWeight'] },
@@ -626,7 +672,9 @@ const S = {
   summary: null, summaryDate: null, sumToken: 0,
   admin: null, histLimit: CONFIG.HISTORY_PAGE, hist: [], busy: false,
   // グラフ：lot＝表示中のロット、view＝perf（産卵成績）／daily（日々の産卵数）、data・at＝ロットごとの集計と取得時刻
-  g: { lot: null, view: 'perf', span: CONFIG.GRAPH_SPAN, days: 30, mode: 'count', data: {}, at: {}, token: 0, loading: false, err: null }
+  g: { lot: null, view: 'perf', span: CONFIG.GRAPH_SPAN, days: 30, mode: 'count', data: {}, at: {}, token: 0, loading: false, err: null, molt: 'last' },
+  // 強制換羽の登録（管理タブ）：lot＝選んだロット、list＝そのロットの換羽（開始日の古い順）、edit＝直している換羽（新規は {}）
+  m: { lot: null, list: null, edit: null, token: 0, err: '' }
 };
 
 const $ = function (id) { return document.getElementById(id); };
@@ -747,6 +795,20 @@ function isAdminRole() { const m = me(); return !!(m && m.role === 'admin'); }
 function openLots() { return (S.boot.lots || []).filter(function (l) { return l.status !== 'closed'; }); }
 function sameId(a, b) { return String(a) === String(b); }
 function inputting() { return !!(S.sel.egg || S.sel.death); }
+// 換羽の状態（v0.1.10）：date の日に換羽中なら { inMolt:true, label:'F1' }、換羽が終わったあとは { inMolt:false, label:'F1' }、換羽前は null
+// bootstrap の lots[].molts（Code.gs v0.1.10）から出す。古いサーバー（molts なし）は lotMaster の状態だけを見る
+function moltState(lot, date) {
+  if (!lot) return null;
+  if (!lot.molts) return lot.status === 'molting' ? { inMolt: true, label: '' } : null;
+  const today = (S.boot && S.boot.today) || date;
+  let st = null;
+  lot.molts.forEach(function (m) {
+    if (m.startDate > date) return;
+    st = { inMolt: (m.endDate || (today > date ? today : date)) >= date, label: m.label };
+  });
+  return st;
+}
+function moltText(st) { return !st ? '' : st.inMolt ? '換羽中' + (st.label ? ' ' + st.label : '') : st.label; }
 
 // お知らせ：アプリ本体では日付帯の下、それ以外の画面では上部に出す
 let toastTimer = null;
@@ -1087,9 +1149,12 @@ function renderTray(kind) {
       else sub = (sumOf(recs, 'deadCount') + sumOf(recs, 'culledCount')) + '羽';
       const cnt = (!S.dayLoading && recs.length > 1)
         ? '<small class="cnt">（' + (kind === 'egg' ? '集卵' : '入力') + recs.length + '回）</small>' : '';
-      const cls = 'egg' + (done ? ' done' : '') + (S.sel[kind] === l.lotId ? ' sel' : '') + (l.status === 'molting' ? ' molt' : '');
+      const ms = moltState(l, S.date);
+      const cls = 'egg' + (done ? ' done' : '') + (S.sel[kind] === l.lotId ? ' sel' : '') + (ms && ms.inMolt ? ' molt' : '');
+      // 卵の形の中に入るよう短く：換羽中は「換羽F1」、換羽後は「F1」
+      const mtag = ms ? '<small class="mtag' + (ms.inMolt ? '' : ' after') + '">' + esc(ms.inMolt ? '換羽' + ms.label : ms.label) + '</small>' : '';
       return '<button class="' + cls + (newRow ? ' rowstart' : '') + '" data-lot="' + esc(l.lotId) + '" data-kind="' + kind + '" aria-pressed="' + (S.sel[kind] === l.lotId) + '">' +
-        '<b>' + esc(l.lotName) + '</b><small class="num">' + esc(sub) + '</small>' + cnt + '</button>';
+        '<b>' + esc(l.lotName) + '</b><small class="num">' + esc(sub) + '</small>' + cnt + mtag + '</button>';
     }).join('');
     return '<div class="farm"><h3>' + esc(f.name) + '</h3><span class="num">' +
       (S.dayLoading ? '' : kind === 'death' ? '死鶏 合計 ' + deadSum + '羽' : doneN + ' / ' + f.lots.length + ' 入力済み') + '</span></div>' +
@@ -1167,7 +1232,7 @@ function renderPanel(kind) {
   const lot = lotOf(S.sel[kind]);
   if (!lot) return;
   $(kind + 'LotTitle').textContent = 'ロット ' + lot.lotName;
-  $(kind + 'LotMeta').textContent = lot.farm + ' ' + lot.house + '号舎 ' + (BREED[lot.breed] || lot.breed) + (lot.status === 'molting' ? '（換羽中）' : '');
+  $(kind + 'LotMeta').textContent = lot.farm + ' ' + lot.house + '号舎 ' + (BREED[lot.breed] || lot.breed) + (function () { const t = moltText(moltState(lot, S.date)); return t ? '（' + t + '）' : ''; })();
 
   // その日の入力済み
   const recs = recordsFor(kind, lot.lotId);
@@ -1647,7 +1712,7 @@ function renderSummary() {
     const age = l.dayAge === null ? '—' : l.dayAge + '日（' + l.weekAge + '週）';
     html += '<button class="row' + (l.eggRecordCount > 0 ? ' done' : '') + '" data-sumlot="' + esc(l.lotId) + '">' +
       '<h4>' + esc(l.lotName) + '<small>' + esc(l.house) + '号舎 ' + esc(BREED[l.breed] || l.breed) + '</small>' +
-      (l.inMolt ? '<em>換羽中</em>' : '') + (l.eggRecordCount === 0 ? '<em>産卵 未入力</em>' : '') + '</h4>' +
+      (l.inMolt ? '<em>換羽中' + (l.molt ? ' ' + esc(l.molt) : '') + '</em>' : l.lastMolt ? '<em class="f">' + esc(l.lastMolt) + '</em>' : '') + (l.eggRecordCount === 0 ? '<em>産卵 未入力</em>' : '') + '</h4>' +
       '<div class="kv num">' +
       '<div>産卵 <b>' + esc(l.eggRecordCount > 0 ? fmt(l.eggCount) : '—') + '</b></div>' +
       '<div>産卵率 <b>' + esc(l.layingRate === null ? '—' : l.layingRate + '%') + '</b></div>' +
@@ -1745,12 +1810,13 @@ $('gLots').addEventListener('click', function (e) {
   loadGraph();
 });
 document.addEventListener('click', function (e) {
-  const v = e.target.closest('[data-gview],[data-gdays],[data-gmode],[data-gspan]');
+  const v = e.target.closest('[data-gview],[data-gdays],[data-gmode],[data-gspan],[data-gmolt]');
   if (!v) return;
   if (v.dataset.gview) S.g.view = v.dataset.gview;
   if (v.dataset.gdays) S.g.days = Number(v.dataset.gdays);
   if (v.dataset.gmode) S.g.mode = v.dataset.gmode;
   if (v.dataset.gspan) S.g.span = v.dataset.gspan;
+  if (v.dataset.gmolt) S.g.molt = v.dataset.gmolt;
   renderGraph();
 });
 let gResizeTimer = null;
@@ -1767,7 +1833,7 @@ function renderGraph() {
   const d = S.g.data[lot.lotId];
   const err = S.g.err ? '<p class="note-box">' + esc(S.g.err) + '</p>' : '';
   if (!d) { box.innerHTML = err || '<p class="empty">読み込んでいます…</p>'; return; }
-  box.innerHTML = err + (S.g.view === 'perf' ? perfHtml(d) : dailyHtml(d));
+  box.innerHTML = err + (S.g.view === 'perf' ? perfHtml(d) : S.g.view === 'molt' ? moltHtml(d) : dailyHtml(d));
 }
 
 // ---------- 日付・週齢の小道具 ----------
@@ -1785,7 +1851,8 @@ function niceStep(range, maxTicks) {
 function r1(v) { return v === null || v === undefined ? '—' : (Math.round(v * 10) / 10).toFixed(1); }
 
 // ---------- SVG のグラフ（折れ線・棒・網掛け） ----------
-// o: { w, h, x0, x1, y0, y1, yStep, xTicks:[{x,label,sub}], bands:[[a,b,label]], bars:[[x,y]], series:[{pts,color,width,dash,gap,markers,hollow}], label }
+// o: { w, h, x0, x1, y0, y1, yStep, xTicks:[{x,label,sub}], bands:[[a,b,label]], bars:[[x,y]], series:[{pts,color,width,dash,gap,markers,hollow}], label,
+//      vlines:[{x,label,color}]（縦の破線。換羽の絶食終了・産卵再開など） }
 function chartSvg(o) {
   const W = o.w, H = o.h, L = 46, R = 10, T = 14, B = o.xTicks.some(function (t) { return t.sub; }) ? 46 : 30;
   const pw = W - L - R, ph = H - T - B;
@@ -1818,6 +1885,13 @@ function chartSvg(o) {
       (t.sub ? '<text x="' + f(tx) + '" y="' + (T + ph + 39) + '" font-size="13" text-anchor="' + anc + '" fill="' + GC.AXIS + '">' + esc(t.sub) + '</text>' : '');
   });
   s += '<line x1="' + L + '" x2="' + (L + pw) + '" y1="' + (T + ph) + '" y2="' + (T + ph) + '" stroke="' + GC.AXIS + '" stroke-width="1.5"/>';
+  (o.vlines || []).forEach(function (v, i) { // 文字は上から段をずらして重ならないようにする
+    const x = X(v.x);
+    if (x < L || x > L + pw) return;
+    const right = x > L + pw * 0.7;
+    s += '<line x1="' + f(x) + '" x2="' + f(x) + '" y1="' + T + '" y2="' + (T + ph) + '" stroke="' + (v.color || GC.AXIS) + '" stroke-width="2" stroke-dasharray="6 4"/>' +
+      (v.label ? '<text x="' + f(right ? x - 4 : x + 4) + '" y="' + (T + 34 + (i % 3) * 18) + '" font-size="14" font-weight="700" text-anchor="' + (right ? 'end' : 'start') + '" fill="' + (v.color || GC.AXIS) + '">' + esc(v.label) + '</text>' : '');
+  });
   if (o.now !== undefined && o.now !== null) { // いまの週齢に縦の点線
     const x = X(o.now);
     if (x >= L && x <= L + pw) {
@@ -1967,6 +2041,119 @@ function perfHtml(d) {
     table + notes.map(function (n) { return '<p class="gnote">' + esc(n) + '</p>'; }).join('') + '</div>';
 }
 
+// ---------- ③ 換羽（仕様書 v1.4「換羽専用グラフ」） ----------
+//   横軸＝換羽の開始日からの日数（開始日＝0）、縦軸＝日ごとの産卵率。開始の2週間前から、終了の4週間後（またはいま）まで
+//   1回ずつ見る（網掛け・絶食終了・産卵再開の縦線つき）か、F1・F2 … を重ねて回復の早さを比べる
+const MOLT_PRE_DAYS = 14, MOLT_POST_DAYS = 28;
+function moltHtml(d) {
+  const lot = d.lot;
+  const head = '<div class="gcard"><h3>' + esc(lot.lotName) + '<small>' + esc(lot.farm + ' ' + lot.house + '号舎 ' + (BREED[lot.breed] || lot.breed)) + '</small></h3>';
+  const molts = d.molts || [];
+  if (!molts.length) {
+    return head + '<p class="gnote">このロットの換羽は登録されていません。</p>' +
+      '<p class="gnote">管理タブの「強制換羽の登録」で開始日などを入れると、ここに換羽の前後の産卵率が出ます。</p></div>';
+  }
+  let sel = S.g.molt;
+  if (sel !== 'all' && !molts.some(function (m) { return m.label === sel; })) sel = molts[molts.length - 1].label;
+  const single = sel !== 'all';
+  const colorOf = function (m) { return MOLT_COLORS[(Number(String(m.label).slice(1)) - 1) % MOLT_COLORS.length] || GC.RED; };
+  const sw = '<div class="gsub" role="group" aria-label="表示する換羽">' + molts.map(function (m) {
+      return '<button class="chip" type="button" data-gmolt="' + esc(m.label) + '" aria-pressed="' + (sel === m.label) + '">' + esc(m.label) + '（' + esc(md(m.startDate)) + '〜）</button>';
+    }).join('') + (molts.length > 1 ? '<button class="chip" type="button" data-gmolt="all" aria-pressed="' + !single + '">重ねる</button>' : '') + '</div>';
+
+  const by = {};
+  (d.daily || []).forEach(function (x) { by[x.date] = x; });
+  const to = d.to;
+  const span = function (m) { // 開始日からの日数で、終了日・いま・描く範囲の終わり
+    const endK = dnum(m.endDate || to) - dnum(m.startDate);
+    const nowK = dnum(to) - dnum(m.startDate);
+    return { endK: endK, nowK: nowK, lastK: Math.min(nowK, endK + MOLT_POST_DAYS) };
+  };
+  const shown = single ? molts.filter(function (m) { return m.label === sel; }) : molts;
+  const info = shown.map(function (m) { return { m: m, sp: span(m) }; });
+
+  const x0 = -MOLT_PRE_DAYS - 0.5;
+  const x1 = Math.max(30, Math.max.apply(null, info.map(function (i) { return i.sp.lastK; }))) + 0.5;
+  let vmax = 0;
+  const series = info.map(function (i) {
+    const pts = [];
+    for (let k = -MOLT_PRE_DAYS; k <= i.sp.lastK; k++) {
+      const x = by[addDays(i.m.startDate, k)];
+      const y = x ? x.layingRate : null;
+      if (y !== null && y > vmax) vmax = y;
+      pts.push([k, y]);
+    }
+    return { pts: pts, color: colorOf(i.m), width: 3, gap: 1 };
+  });
+
+  const w = graphWidth();
+  const step = [7, 14, 28, 56].find(function (s) { return (x1 - x0) / s <= w / 64; }) || 56;
+  const xTicks = [];
+  for (let t = Math.ceil(x0 / step) * step; t <= x1; t += step) {
+    xTicks.push({ x: t, label: t === 0 ? '開始' : t + '日', sub: single ? md(addDays(shown[0].startDate, t)) : '' });
+  }
+  if (!single) xTicks.forEach(function (t) { t.sub = ''; });
+  const bands = info.map(function (i) { return [-0.5, i.sp.endK + 0.5, single ? i.m.label : '']; });
+  const vlines = [];
+  if (single) {
+    const m = shown[0];
+    if (m.fastEndDate) vlines.push({ x: dnum(m.fastEndDate) - dnum(m.startDate), label: '絶食終了', color: GC.AXIS });
+    if (m.layingResumeDate) vlines.push({ x: dnum(m.layingResumeDate) - dnum(m.startDate), label: '産卵再開', color: GC.RED });
+  }
+  const svg = chartSvg({
+    w: w, h: 260, x0: x0, x1: x1, y0: 0, y1: Math.max(100, Math.ceil(vmax / 10) * 10), yStep: 20,
+    xTicks: xTicks, bands: bands, vlines: vlines, now: single && !shown[0].endDate ? info[0].sp.nowK : null,
+    label: '換羽の開始日からの日数ごとの産卵率のグラフ' + (single ? '（' + sel + '）' : '（換羽を重ねて表示）'),
+    series: series
+  });
+  const legend = '<div class="glegend">' + info.map(function (i) {
+      return '<span><i style="border-color:' + colorOf(i.m) + '"></i>' + esc(i.m.label) + ' 産卵率（日ごと）</span>';
+    }).join('') + '<span><i class="band"></i>換羽の期間</span></div>';
+
+  // 表：換羽ごとの日付と、産卵率の底・戻り
+  // 表のセル（HTML）：日付の下に、開始日からの日数を小さく
+  const fmtK = function (m, date) { return date ? esc(md(date)) + '<small class="d">' + esc(dnum(date) - dnum(m.startDate)) + '日後</small>' : '—'; };
+  const stat = function (m) {
+    const sp = span(m);
+    let low = null;
+    for (let k = 0; k <= sp.endK; k++) {
+      const x = by[addDays(m.startDate, k)];
+      if (x && x.layingRate !== null && (low === null || x.layingRate < low.v)) low = { v: x.layingRate, date: x.date };
+    }
+    let back = null;
+    if (low) {
+      for (let k = dnum(low.date) - dnum(m.startDate) + 1; k <= sp.nowK && !back; k++) {
+        const x = by[addDays(m.startDate, k)];
+        if (x && x.layingRate !== null && x.layingRate >= CONFIG.LOW_RATE) back = x.date;
+      }
+    }
+    return { low: low, back: back };
+  };
+  const st = molts.map(stat);
+  const row = function (title, fn) {
+    return '<tr><td>' + esc(title) + '</td>' + molts.map(function (m, i) { return '<td>' + fn(m, st[i]) + '</td>'; }).join('') + '</tr>';
+  };
+  const table = '<table class="gtable num"><thead><tr><th></th>' + molts.map(function (m) {
+      return '<th><i class="sw" style="background:' + colorOf(m) + '"></i>' + esc(m.label) + '</th>';
+    }).join('') + '</tr></thead><tbody>' +
+    row('開始日', function (m) { return esc(md(m.startDate)); }) +
+    row('絶食終了', function (m) { return fmtK(m, m.fastEndDate); }) +
+    row('産卵再開', function (m) { return fmtK(m, m.layingResumeDate); }) +
+    row('終了', function (m) { return m.endDate ? fmtK(m, m.endDate) : '換羽中'; }) +
+    row('最低の産卵率', function (m, s) { return s.low ? esc(r1(s.low.v)) + '%<small class="d">' + esc(md(s.low.date)) + '</small>' : '記録なし'; }) +
+    row(CONFIG.LOW_RATE + '%に戻った日', function (m, s) { return s.back ? fmtK(m, s.back) : '—'; }) +
+    '</tbody></table>';
+  const tableBox = '<div style="overflow-x:auto">' + table + '</div>';
+
+  const notes = ['横軸は換羽の開始日からの日数です（開始日＝0。表の「○日後」も開始日から数えた日数）。換羽中で産卵ゼロの日は空白にしています。'];
+  if (!d.from) notes.push('産卵の記録がまだないため、線はありません。');
+  else if (shown.some(function (m) { return addDays(m.startDate, -MOLT_PRE_DAYS) < d.from; })) notes.push('産卵の記録は ' + md(d.from) + ' からのため、それより前は線がありません。');
+  molts.forEach(function (m) { if (m.note) notes.push(m.label + ' のメモ：' + m.note); });
+
+  return head + sw + legend + '<p class="gnote" style="margin-top:10px;color:var(--ink);font-weight:700">産卵率（%）</p>' + svg + tableBox +
+    notes.map(function (n) { return '<p class="gnote">' + esc(n) + '</p>'; }).join('') + '</div>';
+}
+
 // ---------- ② 日々の産卵数 ----------
 function dailyHtml(d) {
   const lot = d.lot;
@@ -2063,8 +2250,9 @@ function renderAdmin() {
   $('admNotAdmin').classList.toggle('hidden', isAdmin);
   $('admLocked').classList.toggle('hidden', !isAdmin || !!S.admin);
   $('admOpen').classList.toggle('hidden', !isAdmin || !S.admin);
+  $('admMolt').classList.toggle('hidden', !isAdmin || !S.admin);
   $('verInfo').textContent = '画面 v' + CONFIG.APP_VERSION + '　登録済みの端末です';
-  if (isAdmin && S.admin) loadHistory();
+  if (isAdmin && S.admin) { loadHistory(); openMoltAdmin(); }
 }
 function rerenderPanels() {
   if (S.sel.egg) renderPanel('egg');
@@ -2089,7 +2277,7 @@ $('pinBtn').addEventListener('click', async function () {
 });
 
 $('admLock').addEventListener('click', function () {
-  S.admin = null;
+  S.admin = null; S.m.edit = null; S.m.err = '';
   renderAdmin();
   rerenderPanels();
 });
@@ -2120,7 +2308,8 @@ function renderHistory(rows, total) {
     seen[h.recordId] = true;
     const before = parseJ(h.beforeJson), after = parseJ(h.afterJson);
     const rec = histRec(h);
-    const where = [rec.lotId ? lotLabel(rec.lotId) : '', rec.date ? fmtDate(rec.date) : ''].filter(Boolean).join(' ');
+    const when = rec.date || (h.sheetName === 'molting' ? rec.startDate : '');
+    const where = [rec.lotId ? lotLabel(rec.lotId) : '', when ? fmtDate(when) : ''].filter(Boolean).join(' ');
 
     let detail = '';
     if (h.action === 'update') {
@@ -2131,6 +2320,8 @@ function renderHistory(rows, total) {
       }).join('、');
     } else if (histKind(h)) {
       detail = recDesc(histKind(h), rec);
+    } else if (h.sheetName === 'molting') {
+      detail = moltDesc(rec);
     }
 
     // 元に戻せるのは、その記録の最新の操作が「削除」のときだけ（復元済みの行には出さない）
@@ -2169,6 +2360,219 @@ $('histList').addEventListener('click', async function (e) {
     loadDay();
   } catch (err) { handleErr(err); }
   finally { S.busy = false; }
+});
+
+// ============================================================
+// 強制換羽の登録（v0.1.10・管理者のみ。仕様書 v1.4「強制換羽管理」）
+//   ロットを選ぶ → そのロットの換羽（開始日の古い順に F1・F2 …）→ 登録・直す・削除
+//   保存のチェック（日付の順・未来日・期間の重なり）はサーバー（Code.gs checkMolt_）が最新の内容で行う
+//   画面では、送る前に分かる間違い（開始日なし・日付の順・未来日）だけ先に知らせる
+// ============================================================
+function moltDesc(rec) {
+  return MOLT_FIELDS.filter(function (f) { return rec[f.key]; }).map(function (f) {
+    return f.ja + ' ' + md(rec[f.key]);
+  }).join('、') + (rec.endDate ? '' : '（換羽中）');
+}
+
+function openMoltAdmin() {
+  renderMoltAdmin();
+  if (S.m.lot && !S.m.edit) loadMoltList();
+}
+
+async function loadMoltList() {
+  const id = S.m.lot;
+  if (!id) return;
+  const token = ++S.m.token;
+  if (!S.m.list) renderMoltAdmin();
+  try {
+    const d = await api('list', { sheet: 'molting', lotId: id, limit: 100 });
+    if (token !== S.m.token || S.m.lot !== id) return;
+    S.m.list = d.records.filter(function (r) { return r.startDate; })
+      .sort(function (a, b) { return String(a.startDate).localeCompare(String(b.startDate)); });
+  } catch (err) {
+    if (token !== S.m.token) return;
+    S.m.list = S.m.list || [];
+    handleErr(err);
+  }
+  if (token === S.m.token) renderMoltAdmin();
+}
+
+function renderMoltAdmin() {
+  const farms = [];
+  graphLots().forEach(function (l) {
+    let f = farms.find(function (x) { return x.name === l.farm; });
+    if (!f) { f = { name: l.farm, lots: [] }; farms.push(f); }
+    f.lots.push(l);
+  });
+  $('mLots').innerHTML = farms.map(function (f) {
+    return '<div class="gfarm"><h3>' + esc(f.name) + '</h3><div class="chips">' + f.lots.map(function (l) {
+      const t = moltText(moltState(l, (S.boot && S.boot.today) || jstToday()));
+      return '<button class="chip" type="button" data-mlot="' + esc(l.lotId) + '" aria-pressed="' + (l.lotId === S.m.lot) + '">' +
+        esc(l.lotName) + (t ? '<small class="mchip">' + esc(t) + '</small>' : '') + '</button>';
+    }).join('') + '</div></div>';
+  }).join('');
+
+  const box = $('mBody');
+  if (!S.m.lot) { box.innerHTML = '<p class="meta" style="margin-top:12px">換羽を登録するロットを選んでください。</p>'; return; }
+  const lot = lotOf(S.m.lot);
+  if (!S.m.list) { box.innerHTML = '<p class="meta" style="margin-top:12px">読み込んでいます…</p>'; return; }
+  const list = S.m.list;
+  const editing = S.m.edit;
+  const open = list.filter(function (m) { return !m.endDate; })[0];
+
+  let html = '<h4 class="mhead">' + esc(lot ? lot.lotName : S.m.lot) + ' の換羽</h4>';
+  html += list.length ? list.map(function (m, i) {
+    const on = editing && editing.moltId === m.moltId;
+    return '<div class="mitem' + (on ? ' on' : '') + '">' +
+      '<p class="h1">F' + (i + 1) + '　' + esc(md(m.startDate)) + '〜' + (m.endDate ? esc(md(m.endDate)) : '<b>換羽中</b>') + '</p>' +
+      '<p class="meta">絶食終了 ' + esc(m.fastEndDate ? md(m.fastEndDate) : '—') + '　産卵再開 ' + esc(m.layingResumeDate ? md(m.layingResumeDate) : '—') + '</p>' +
+      (m.note ? '<p class="meta">メモ：' + esc(m.note) + '</p>' : '') +
+      (editing ? '' : '<button class="mini" type="button" style="margin-top:6px" data-medit="' + i + '">直す</button>') +
+      '</div>';
+  }).join('') : '<p class="meta">まだ登録はありません。</p>';
+
+  if (editing) html += moltFormHtml(list);
+  else if (open) html += '<p class="note-box" style="margin-top:12px">F' + (list.indexOf(open) + 1) + ' は換羽中です。終わったら「直す」で終了日を入れてください。次の換羽は、終了日を入れたあとに登録できます。</p>';
+  else html += '<button class="btn ghost" type="button" id="mNew">＋ 新しい換羽を登録する</button>';
+  box.innerHTML = html;
+}
+
+function moltFormHtml(list) {
+  const e = S.m.edit;
+  const isNew = !e.moltId;
+  const no = isNew ? list.length + 1 : list.findIndex(function (m) { return m.moltId === e.moltId; }) + 1;
+  const today = jstToday() || S.boot.today;
+  return '<div class="mform"><h4>F' + no + (isNew ? ' を新しく登録' : ' を直す') + '</h4>' +
+    MOLT_FIELDS.map(function (f) {
+      return '<div class="field"><label for="m_' + f.key + '">' + f.ja + (f.need ? '（必須）' : '（分かれば）') + '</label>' +
+        '<div class="timerow"><input id="m_' + f.key + '" class="text" type="date" max="' + esc(today) + '" value="' + esc(e[f.key] || '') + '" data-mfield="' + f.key + '">' +
+        (f.need ? '' : '<button class="mini" type="button" data-mclear="' + f.key + '">空にする</button>') + '</div></div>';
+    }).join('') +
+    '<p class="meta" style="margin-top:8px">終了日が空の間は「換羽中」として表示します。後から「直す」で入れられます。</p>' +
+    '<div class="field"><label for="m_note">メモ（任意）</label><textarea id="m_note" class="text" rows="2" maxlength="500" data-mfield="note">' + esc(e.note || '') + '</textarea></div>' +
+    '<p id="mErr" class="inline-err" role="alert">' + esc(S.m.err) + '</p>' +
+    '<button class="btn primary" type="button" id="mSave">保存する</button>' +
+    '<button class="btn ghost" type="button" id="mCancel">やめる</button>' +
+    (isNew ? '' : '<button class="btn danger" type="button" id="mDel">この換羽を削除する</button>') +
+    '</div>';
+}
+
+// 送る前に分かる間違い（サーバーでも同じチェックをする）
+function moltCheck(data) {
+  const today = jstToday() || S.boot.today;
+  if (!data.startDate) return '開始日を入れてください';
+  let prev = null;
+  for (let i = 0; i < MOLT_FIELDS.length; i++) {
+    const f = MOLT_FIELDS[i], v = data[f.key];
+    if (!v) continue;
+    if (v > today) return f.ja + '（' + md(v) + '）が未来の日付です';
+    if (prev && v < prev.v) return f.ja + '（' + md(v) + '）が ' + prev.ja + '（' + md(prev.v) + '）より前になっています';
+    prev = { v: v, ja: f.ja };
+  }
+  return '';
+}
+
+function moltErr(err) {
+  if (['UNAUTHORIZED', 'PIN_INVALID', 'PIN_LOCKED', 'PIN_NOT_SET'].indexOf(err.code) >= 0 || (err.code === 'FORBIDDEN')) {
+    handleErr(err);
+    if (!S.admin || err.code === 'FORBIDDEN') { S.admin = null; S.m.edit = null; }
+    renderAdmin();
+    return;
+  }
+  S.m.err = err.message;
+  if ($('mErr')) $('mErr').textContent = err.message; else toast(err.message, 'err');
+  if (err.code === 'CONFLICT' || err.code === 'NOT_FOUND') { S.m.edit = null; S.m.err = ''; S.m.list = null; loadMoltList(); toast(err.message, 'err'); }
+}
+
+// 換羽を変えたあと：換羽中の表示（bootstrap）・一覧・グラフ・履歴を取り直す
+async function afterMoltChange() {
+  S.summaryDate = null;
+  S.g.at = {};
+  loadMoltList();
+  if (S.admin) loadHistory();
+  try {
+    const b = await api('bootstrap', {});
+    if (S.boot) { S.boot.lots = b.lots; S.boot.today = b.today; }
+    renderTray('egg'); renderTray('death');
+    renderMoltAdmin();
+  } catch (e) { /* 表示の更新だけなので、失敗しても次の起動で直る */ }
+}
+
+async function saveMolt() {
+  if (S.busy || !S.admin || !S.m.edit) return;
+  const e = S.m.edit;
+  const data = {};
+  MOLT_FIELDS.forEach(function (f) { data[f.key] = $('m_' + f.key).value || ''; });
+  data.note = $('m_note').value.trim();
+  const bad = moltCheck(data);
+  if (bad) { S.m.err = bad; $('mErr').textContent = bad; return; }
+  S.m.err = ''; $('mErr').textContent = '';
+  S.busy = true;
+  try {
+    const res = e.moltId
+      ? await api('update', { sheet: 'molting', id: e.moltId, data: data, expectedUpdatedAt: e.updatedAt, pin: S.admin.pin }, { loading: '保存しています…' })
+      : await api('create', { sheet: 'molting', data: Object.assign({ lotId: S.m.lot }, data), pin: S.admin.pin }, { loading: '保存しています…' });
+    S.m.edit = null;
+    if (res.unchanged) { toast('変更はありませんでした'); renderMoltAdmin(); return; }
+    buzz();
+    toast('保存しました：' + lotLabel(S.m.lot) + ' 換羽 ' + md(data.startDate) + '〜' + (data.endDate ? md(data.endDate) : '（換羽中）'), 'ok');
+    afterMoltChange();
+  } catch (err) { moltErr(err); }
+  finally { S.busy = false; }
+}
+
+async function deleteMolt() {
+  const e = S.m.edit;
+  if (S.busy || !S.admin || !e || !e.moltId) return;
+  const ok = await confirmDlg({
+    title: 'この換羽を|削除しますか？',
+    body: 'ロット ' + lotLabel(S.m.lot) + '\n' + moltDesc(e) + '\n\n削除すると、|グラフの網掛けも|消えます。|あとの換羽の番号（F2→F1）も|1つずつ繰り上がります。',
+    ok: '削除する', cancel: 'やめる', danger: true
+  });
+  if (!ok) return;
+  S.busy = true;
+  try {
+    await api('delete', { sheet: 'molting', id: e.moltId, pin: S.admin.pin }, { loading: '削除しています…' });
+    S.m.edit = null; S.m.err = '';
+    toast('削除しました：' + lotLabel(S.m.lot) + ' 換羽 ' + md(e.startDate) + '〜', 'ok');
+    afterMoltChange();
+  } catch (err) { moltErr(err); }
+  finally { S.busy = false; }
+}
+
+$('admMolt').addEventListener('click', function (e) {
+  const t = e.target;
+  const lotBtn = t.closest('[data-mlot]');
+  if (lotBtn) {
+    if (S.busy || lotBtn.dataset.mlot === S.m.lot) return;
+    S.m.lot = lotBtn.dataset.mlot; S.m.list = null; S.m.edit = null; S.m.err = '';
+    loadMoltList();
+    return;
+  }
+  const ed = t.closest('[data-medit]');
+  if (ed && S.m.list) {
+    S.m.edit = Object.assign({}, S.m.list[Number(ed.dataset.medit)]); S.m.err = '';
+    renderMoltAdmin();
+    const f = document.querySelector('.mform');
+    if (f) setTimeout(function () { f.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 30);
+    return;
+  }
+  const clr = t.closest('[data-mclear]');
+  if (clr) { const k = clr.dataset.mclear; $('m_' + k).value = ''; if (S.m.edit) S.m.edit[k] = ''; return; }
+  if (t.closest('#mNew')) {
+    S.m.edit = {}; S.m.err = '';
+    renderMoltAdmin();
+    setTimeout(function () { const f = document.querySelector('.mform'); if (f) f.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 30);
+    return;
+  }
+  if (t.closest('#mCancel')) { S.m.edit = null; S.m.err = ''; renderMoltAdmin(); return; }
+  if (t.closest('#mSave')) { saveMolt(); return; }
+  if (t.closest('#mDel')) { deleteMolt(); }
+});
+// 入力中の値を覚えておく（画面を描き直しても消えないように）
+$('admMolt').addEventListener('input', function (e) {
+  const k = e.target.dataset && e.target.dataset.mfield;
+  if (k && S.m.edit) S.m.edit[k] = e.target.value;
 });
 
 $('unregBtn').addEventListener('click', async function () {
