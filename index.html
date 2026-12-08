@@ -17,6 +17,19 @@
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@500;700&display=swap" rel="stylesheet">
 <!--
   太田ファーム 養鶏記録アプリ — スマホ画面
+  index.html  v0.1.11  (2026-12-08)
+    ・数人で同時に使っても重くならないように（「重くて固まったまま動かない」12/8 連絡）
+      - 1日分の記録を1回の通信で読む（Code.gs v0.1.11 の day。今まで2回。古いサーバーなら今まで通り2回）
+      - アプリに戻るたびに必ず取り直していたのをやめ、15秒以内なら今の表示のまま（一覧タブも同じ）
+      - 同じ日の読み込み中に、もう一度読みに行かない
+      - 保存の待ち時間を30秒 → 50秒に（数人が同時に保存すると順番待ちになるため）
+      - 6秒以上かかったら「混み合っています。そのままお待ちください」と出す（止まって見えないように）
+      - 新規保存に reqId を付ける。通信が切れて押し直しても、同じ記録が2つできない
+    ・つながらなかったとき（12/7 23時台・12/8 11:29〜11:36 に、サーバーの処理が始まる前の失敗が続いた）
+      - すぐに失敗したら、2秒後・さらに5秒後に自動でやり直す（読み込みと、reqId 付きの新規保存だけ）
+      - それでもだめなら「Google 側で一時的に起きることがあります。1〜2分おいて」と出す（入力内容は残す）
+      - 失敗の時刻・操作・かかった秒数を端末に残し、管理タブ「この端末」の「通信の失敗の記録」で見られる
+    ・Code.gs v0.1.11 と組み合わせると速くなる（v0.1.10 のサーバーでもそのまま動く）
   index.html  v0.1.10  (2026-12-04)
     ・強制換羽の登録（仕様書 v1.4「強制換羽管理」・11/27 要望 #2）
       管理タブ（PIN を入れたあと）に「強制換羽の登録」。ロットを選び、開始日・絶食終了日・産卵再開日・終了日・メモを登録・修正・削除
@@ -564,6 +577,12 @@ summary::-webkit-details-marker{display:none}
       <div class="card">
         <h3>この端末</h3>
         <p id="verInfo" class="meta"></p>
+        <details id="netLogBox" style="margin-top:8px">
+          <summary>通信の失敗の記録</summary>
+          <p class="meta">つながらなかったときの時刻と操作を、この端末に残しています。うまく動かなかったときは、この画面を写真に撮って管理者に送ってください。</p>
+          <div id="netLog" class="num" style="font-size:18px;line-height:1.5;margin-top:6px"></div>
+          <button id="netLogClear" class="btn ghost" type="button">記録を消す</button>
+        </details>
         <button id="unregBtn" class="btn danger">この端末の登録を解除する</button>
       </div>
     </section>
@@ -612,8 +631,11 @@ summary::-webkit-details-marker{display:none}
 const CONFIG = {
   // ※GAS「デプロイを管理」から末尾まで再コピーして貼り替えること
   APP_URL: 'https://script.google.com/macros/s/AKfycbxI9H45javTzvENCldrMK3-Mkp14Jf8foAD-5B0mGaKzgT0VfQ1jJ7W6tcg8tioqSZ4SQ/exec',
-  APP_VERSION: '0.1.10',
-  TIMEOUT_MS: 30000,
+  APP_VERSION: '0.1.11',
+  TIMEOUT_MS: 30000,               // 読み込みの待ち時間
+  WRITE_TIMEOUT_MS: 50000,         // 保存・削除・復元の待ち時間（サーバーの順番待ち20秒＋処理の分）
+  SLOW_MSG_MS: 6000,               // これ以上かかったら「混み合っています」と出す
+  RETRY_DELAYS_MS: [2000, 5000],   // すぐに失敗したときの自動のやり直し（2秒後・さらに5秒後）
   EGG_DIFF_WARN: 0.15,             // 前日比 ±15%以上で確認を出す（数字の提示のみ・解釈はしない）
   DEAD_WARN: 30,                   // 死鶏がこの羽数以上なら確認を出す（産卵数の入れ間違い対策）
   LOW_RATE: 50,                    // 一覧の「産卵率（50%以上の群）」：その日の産卵率がこれ未満の群を除く
@@ -621,7 +643,7 @@ const CONFIG = {
   TRAY_KG: 0.15, TRAY_SHEETS: 7, TRAY_EGGS: 180,
   EGG_G_MIN: 30, EGG_G_MAX: 90,    // 計算結果がこの範囲外なら重さの見直しを求める
   REBOOT_AFTER_MS: 60 * 60 * 1000, // 1時間以上たって画面に戻ったらマスタ・今日の日付を取り直す
-  REFRESH_MIN_MS: 5000,            // 裏での取り直しは5秒に1回まで
+  REFRESH_MIN_MS: 15000,           // 裏での取り直しは15秒に1回まで（アプリの切り替えのたびに読みに行かない）
   HISTORY_PAGE: 50,
   GRAPH_CACHE_MS: 5 * 60 * 1000,   // グラフの集計を取り直す間隔（保存・削除したときはすぐ取り直す）
   GRAPH_DAYS: [30, 60, 90],        // 日々の産卵数で選べる日数
@@ -667,6 +689,8 @@ const S = {
   key: null, staffId: null, boot: null, bootAt: 0,
   tab: 'egg', date: null,
   eggs: [], eggsPrev: [], deaths: [], dayLoading: false, dayToken: 0, dayDate: null, dayAt: 0,
+  dayBusy: null, noDayApi: false, summaryAt: 0,
+  reqId: { egg: null, death: null }, // 新規保存の二重保存防止（押し直しても同じIDを送る）
   sel: { egg: null, death: null }, edit: { egg: null, death: null },
   trayScroll: { egg: 0, death: 0 },
   summary: null, summaryDate: null, sumToken: 0,
@@ -688,12 +712,16 @@ const ls = {
 // ============================================================
 // 通信
 // ============================================================
-async function api(action, params, opt) {
-  opt = opt || {};
-  const body = Object.assign({ action: action, key: S.key, staffId: S.staffId }, params || {});
+const WRITE_ACTIONS = ['create', 'update', 'delete', 'restore'];
+const NET_LOG_KEY = 'ohtaFarm.netLog';
+
+// 通信1回ぶん。失敗の種類を code に入れる
+//   NETWORK＝すぐに失敗（Google の画面が返ってきた・電波が切れた）、TIMEOUT＝待ち時間を過ぎた
+async function apiOnce(action, body, wait) {
   const ctrl = new AbortController();
-  const timer = setTimeout(function () { ctrl.abort(); }, CONFIG.TIMEOUT_MS);
-  if (opt.loading) showLoading(opt.loading);
+  const timer = setTimeout(function () { ctrl.abort(); }, wait);
+  const t0 = Date.now();
+  let status = 0;
   try {
     const res = await fetch(CONFIG.APP_URL, {
       method: 'POST',
@@ -701,7 +729,8 @@ async function api(action, params, opt) {
       body: JSON.stringify(body),
       signal: ctrl.signal
     });
-    const json = await res.json();
+    status = res.status;
+    const json = await res.json(); // Google の失敗画面（JSON でない）ならここで失敗する
     if (!json.ok) {
       const e = new Error(json.message || 'エラーが発生しました');
       e.code = json.error;
@@ -709,19 +738,80 @@ async function api(action, params, opt) {
     }
     return json.data;
   } catch (err) {
-    if (err.name === 'AbortError') {
-      const e = new Error('通信に時間がかかっています。電波の良い場所でもう一度お試しください');
-      e.code = 'TIMEOUT'; throw e;
-    }
-    if (!err.code) {
-      const e = new Error('通信できませんでした。電波を確認して、もう一度お試しください');
-      e.code = 'NETWORK'; throw e;
-    }
-    throw err;
+    if (err.code) throw err; // サーバーが返したエラー（PIN の間違いなど）。記録もやり直しもしない
+    const timeout = err.name === 'AbortError';
+    const e = new Error(timeout
+      ? '通信に時間がかかっています。電波の良い場所でもう一度お試しください'
+      : '通信できませんでした。電波を確認して、もう一度お試しください');
+    e.code = timeout ? 'TIMEOUT' : 'NETWORK';
+    e.ms = Date.now() - t0;
+    e.status = status;
+    e.detail = String(err && (err.name + ': ' + err.message) || '').slice(0, 120);
+    throw e;
   } finally {
     clearTimeout(timer);
+  }
+}
+
+// この端末の通信の失敗を残す（管理タブ「この端末」で見られる。直近30件）
+function logNetErr(action, err, attempt) {
+  try {
+    const list = JSON.parse(ls.get(NET_LOG_KEY) || '[]');
+    const d = new Date();
+    const p2 = function (n) { return ('0' + n).slice(-2); };
+    list.push({
+      at: (d.getMonth() + 1) + '/' + d.getDate() + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds()),
+      act: action, n: attempt, code: err.code, ms: err.ms, st: err.status,
+      on: navigator.onLine === false ? 'オフライン' : 'オンライン', d: err.detail || ''
+    });
+    ls.set(NET_LOG_KEY, JSON.stringify(list.slice(-30)));
+  } catch (e) { /* 記録に失敗しても本体は止めない */ }
+}
+
+// 通信。すぐに失敗したとき（NETWORK）は、間をおいて自動でやり直す
+//   やり直すのは読み込みと、reqId 付きの新規保存だけ（二重にならないもの）
+//   12/7・12/8 に、サーバーの処理が始まる前に失敗する（実行数で「0秒・失敗」）ことが数分続いたための対策
+async function api(action, params, opt) {
+  opt = opt || {};
+  const body = Object.assign({ action: action, key: S.key, staffId: S.staffId }, params || {});
+  const isWrite = WRITE_ACTIONS.indexOf(action) >= 0;
+  const wait = opt.timeout || (isWrite ? CONFIG.WRITE_TIMEOUT_MS : CONFIG.TIMEOUT_MS);
+  const canRetry = !isWrite || (action === 'create' && !!body.reqId);
+  const delays = canRetry ? CONFIG.RETRY_DELAYS_MS : [];
+  // 時間がかかっているときは、止まっていないことが分かるように言葉を変える
+  const slow = opt.loading ? setTimeout(function () {
+    $('loadingMsg').textContent = '混み合っています。そのままお待ちください（画面は止まっていません）';
+  }, CONFIG.SLOW_MSG_MS) : null;
+  if (opt.loading) showLoading(opt.loading);
+  try {
+    for (let i = 0; ; i++) {
+      try {
+        return await apiOnce(action, body, wait);
+      } catch (err) {
+        if (err.code !== 'NETWORK' && err.code !== 'TIMEOUT') throw err;
+        logNetErr(action, err, i + 1);
+        if (err.code !== 'NETWORK' || i >= delays.length) {
+          if (err.code === 'NETWORK' && delays.length) {
+            err.message = 'サーバーにつながりませんでした（Google 側で一時的に起きることがあります）。' +
+              (isWrite ? '入力した内容は残っています。' : '') + '1〜2分おいて、もう一度お試しください';
+          }
+          throw err;
+        }
+        if (opt.loading) $('loadingMsg').textContent = 'つながりにくいため、もう一度送っています（' + (i + 1) + '/' + delays.length + '）…';
+        await new Promise(function (r) { setTimeout(r, delays[i]); });
+      }
+    }
+  } finally {
+    if (slow) clearTimeout(slow);
     if (opt.loading) hideLoading();
   }
+}
+
+// 二重保存防止のID（新規保存1回ぶん。押し直しのときは同じIDを使う）
+function newReqId() {
+  const a = new Uint8Array(12);
+  crypto.getRandomValues(a);
+  return Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
 }
 function isNetErr(err) { return err && (err.code === 'NETWORK' || err.code === 'TIMEOUT'); }
 
@@ -990,9 +1080,10 @@ async function onResume() {
     return;
   }
   if (!inputting() && S.date !== S.boot.today) { setDate(S.boot.today); return; }
+  // 15秒以内に読んだばかりなら、今の表示のまま（アプリの切り替えのたびにサーバーへ行かない）
   if (S.tab === 'list') loadSummary();
   else if (S.tab === 'graph') loadGraph();
-  else refreshDay(true);
+  else refreshDay();
 }
 document.addEventListener('visibilitychange', function () {
   if (document.visibilityState === 'visible') onResume();
@@ -1054,22 +1145,44 @@ document.querySelectorAll('.tab').forEach(function (b) {
 // 日ごとの記録の読み込み
 //   quiet: 同じ日の表示がすでにあれば、それを出したまま裏で取り直す
 // ============================================================
+// 1日分の記録を読む。Code.gs v0.1.11 の day で1回、古いサーバーなら list を2回
+async function fetchDay(date) {
+  const prev = addDays(date, -1);
+  if (!S.noDayApi) {
+    try {
+      const d = await api('day', { date: date });
+      return { eggs: d.eggs, eggsPrev: d.eggsPrev, deaths: d.deaths };
+    } catch (err) {
+      if (err.code !== 'UNKNOWN_ACTION') throw err;
+      S.noDayApi = true; // 古いサーバー。この先は list で読む
+    }
+  }
+  const res = await Promise.all([
+    api('list', { sheet: 'eggRecords', from: prev, to: date, limit: 500 }),
+    api('list', { sheet: 'deathRecords', from: date, to: date, limit: 500 })
+  ]);
+  return {
+    eggs: res[0].records.filter(function (r) { return r.date === date; }),
+    eggsPrev: res[0].records.filter(function (r) { return r.date === prev; }),
+    deaths: res[1].records
+  };
+}
+
 async function loadDay(opt) {
   opt = opt || {};
   const date = S.date;
-  const token = ++S.dayToken;
   const quiet = !!opt.quiet && S.dayDate === date;
+  // 同じ日を読み込み中なら、もう一度は読みに行かない（保存のあと＝force は、保存前の内容で上書きされないよう読み直す）
+  if (quiet && !opt.force && S.dayBusy === date) return;
+  const token = ++S.dayToken;
+  S.dayBusy = date;
   if (!quiet) { S.dayLoading = true; renderTray('egg'); renderTray('death'); }
   try {
-    const prev = addDays(date, -1);
-    const res = await Promise.all([
-      api('list', { sheet: 'eggRecords', from: prev, to: date, limit: 500 }),
-      api('list', { sheet: 'deathRecords', from: date, to: date, limit: 500 })
-    ]);
+    const r = await fetchDay(date);
     if (token !== S.dayToken) return; // 途中で日付が変わった
-    S.eggs = res[0].records.filter(function (r) { return r.date === date; });
-    S.eggsPrev = res[0].records.filter(function (r) { return r.date === prev; });
-    S.deaths = res[1].records;
+    S.eggs = r.eggs;
+    S.eggsPrev = r.eggsPrev;
+    S.deaths = r.deaths;
     S.dayDate = date; S.dayAt = Date.now();
   } catch (err) {
     if (token !== S.dayToken) return;
@@ -1078,6 +1191,7 @@ async function loadDay(opt) {
     handleErr(err);
   } finally {
     if (token === S.dayToken) {
+      S.dayBusy = null;
       S.dayLoading = false;
       renderTray('egg'); renderTray('death');
       if (S.sel.egg) renderPanel('egg');
@@ -1092,7 +1206,7 @@ async function loadDay(opt) {
 function refreshDay(force) {
   if (!S.boot || !S.key) return;
   if (!force && S.dayDate === S.date && Date.now() - S.dayAt < CONFIG.REFRESH_MIN_MS) return;
-  loadDay({ quiet: true });
+  loadDay({ quiet: true, force: !!force });
 }
 
 function recordsFor(kind, lotId, prev) {
@@ -1304,6 +1418,7 @@ function startEdit(kind, id) {
 
 function clearForm(kind) {
   clearErrs(kind);
+  S.reqId[kind] = null; // 新しい入力は新しい reqId
   if (kind === 'egg') {
     ['eggCount', 'brokenCount', 'trayWeight', 'collectTime', 'eggNote'].forEach(function (id) { $(id).value = ''; });
     showEggWeight();
@@ -1420,17 +1535,30 @@ function removeLocal(kind, id) {
 async function saveRecord(kind, data) {
   const ed = S.edit[kind];
   const sheet = KIND[kind].sheet;
+  // 新規保存は reqId を付ける。通信が切れて押し直しても同じIDを送るので、サーバーで二重に保存されない
+  if (!ed && !S.reqId[kind]) S.reqId[kind] = newReqId();
   S.busy = true;
   try {
     const res = ed
       ? await api('update', { sheet: sheet, id: ed.recordId, data: data, expectedUpdatedAt: ed.updatedAt }, { loading: '保存しています…' })
-      : await api('create', { sheet: sheet, data: data }, { loading: '保存しています…' });
+      : await api('create', { sheet: sheet, data: data, reqId: S.reqId[kind] }, { loading: '保存しています…' });
     if (res.unchanged) { toast('変更はありませんでした'); return; }
+    S.reqId[kind] = null;
     upsertLocal(kind, res.record);
     buzz();
-    toast((ed ? '上書き保存しました：' : '保存しました：') + lotLabel(data.lotId) + ' ' + fmtDate(data.date), 'ok');
-    closePanel(kind, true);
+    if (res.duplicate) {
+      toast('さきほどの保存が届いていました（二重には保存していません）：' + lotLabel(data.lotId) + '。数字を変えた場合は「直す」から直してください', 'ok');
+    } else {
+      toast((ed ? '上書き保存しました：' : '保存しました：') + lotLabel(data.lotId) + ' ' + fmtDate(data.date), 'ok');
+    }
+    closePanel(kind);
+    refreshDay(true); // 他の人の入力も含めて取り直す（サーバーのキャッシュは保存で入れ替わっている）
   } catch (err) {
+    if (isNetErr(err) && !ed) {
+      // 届いたかどうか分からない。入力内容と reqId は残す（もう一度押しても二重にならない）
+      toast('通信が途切れました。保存できたか分からないため、もう一度「保存する」を押してください（二重には保存されません）', 'err');
+      return;
+    }
     handleErr(err); // 入力内容は消さずに残す
   } finally { S.busy = false; }
 }
@@ -1584,7 +1712,8 @@ async function deleteRecord(kind) {
     await api('delete', { sheet: KIND[kind].sheet, id: ed.recordId, pin: S.admin.pin }, { loading: '削除しています…' });
     removeLocal(kind, ed.recordId);
     toast('削除しました：' + lotLabel(ed.lotId) + ' ' + fmtDate(ed.date), 'ok');
-    closePanel(kind, true);
+    closePanel(kind);
+    refreshDay(true);
   } catch (err) { handleErr(err); renderPanel(kind); }
   finally { S.busy = false; }
 }
@@ -1600,11 +1729,13 @@ async function loadSummary() {
   const have = !!(S.summary && S.summaryDate === date);
   if (have) renderSummary();
   else $('sumBody').innerHTML = '<p class="empty">読み込んでいます…</p>';
+  // 15秒以内に読んだばかりなら、今の表示のまま（保存したあとは summaryDate が消えるので必ず読む）
+  if (have && Date.now() - S.summaryAt < CONFIG.REFRESH_MIN_MS) return;
   const token = ++S.sumToken;
   try {
     const d = await api('summary', { date: date });
     if (token !== S.sumToken || date !== S.date) return;
-    S.summary = d; S.summaryDate = date;
+    S.summary = d; S.summaryDate = date; S.summaryAt = Date.now();
     if (S.tab === 'list') renderSummary();
   } catch (err) {
     if (token !== S.sumToken) return;
@@ -2252,6 +2383,7 @@ function renderAdmin() {
   $('admOpen').classList.toggle('hidden', !isAdmin || !S.admin);
   $('admMolt').classList.toggle('hidden', !isAdmin || !S.admin);
   $('verInfo').textContent = '画面 v' + CONFIG.APP_VERSION + '　登録済みの端末です';
+  renderNetLog();
   if (isAdmin && S.admin) { loadHistory(); openMoltAdmin(); }
 }
 function rerenderPanels() {
@@ -2507,11 +2639,12 @@ async function saveMolt() {
   const bad = moltCheck(data);
   if (bad) { S.m.err = bad; $('mErr').textContent = bad; return; }
   S.m.err = ''; $('mErr').textContent = '';
+  if (!e.moltId && !e._req) e._req = newReqId(); // 押し直しても二重に登録されないように
   S.busy = true;
   try {
     const res = e.moltId
       ? await api('update', { sheet: 'molting', id: e.moltId, data: data, expectedUpdatedAt: e.updatedAt, pin: S.admin.pin }, { loading: '保存しています…' })
-      : await api('create', { sheet: 'molting', data: Object.assign({ lotId: S.m.lot }, data), pin: S.admin.pin }, { loading: '保存しています…' });
+      : await api('create', { sheet: 'molting', data: Object.assign({ lotId: S.m.lot }, data), pin: S.admin.pin, reqId: e._req }, { loading: '保存しています…' });
     S.m.edit = null;
     if (res.unchanged) { toast('変更はありませんでした'); renderMoltAdmin(); return; }
     buzz();
@@ -2574,6 +2707,22 @@ $('admMolt').addEventListener('input', function (e) {
   const k = e.target.dataset && e.target.dataset.mfield;
   if (k && S.m.edit) S.m.edit[k] = e.target.value;
 });
+
+// 通信の失敗の記録（新しい順）
+const NET_ACT_JA = { bootstrap: '起動', day: '入力済みの読み込み', list: '読み込み', summary: '一覧', chart: 'グラフ',
+  create: '保存', update: '上書き保存', delete: '削除', restore: '元に戻す', verifyAdmin: 'PIN確認', history: '履歴' };
+function renderNetLog() {
+  let list = [];
+  try { list = JSON.parse(ls.get(NET_LOG_KEY) || '[]'); } catch (e) { list = []; }
+  $('netLogBox').querySelector('summary').textContent = '通信の失敗の記録（' + list.length + '件）';
+  $('netLog').innerHTML = list.length ? list.slice().reverse().map(function (x) {
+    const what = x.code === 'TIMEOUT' ? '時間切れ' : 'つながらない';
+    return '<p>' + esc(x.at) + '　' + esc(NET_ACT_JA[x.act] || x.act) + (x.n > 1 ? '（やり直し' + esc(x.n - 1) + '回目）' : '') +
+      '　' + esc(what) + '　' + esc((Math.round((x.ms || 0) / 100) / 10).toFixed(1)) + '秒　' + esc(x.on) +
+      (x.st ? '　HTTP ' + esc(x.st) : '') + '</p>';
+  }).join('') : '<p class="meta">記録はありません</p>';
+}
+$('netLogClear').addEventListener('click', function () { ls.del(NET_LOG_KEY); renderNetLog(); });
 
 $('unregBtn').addEventListener('click', async function () {
   const ok = await confirmDlg({
