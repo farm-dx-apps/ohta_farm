@@ -17,6 +17,14 @@
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@500;700&display=swap" rel="stylesheet">
 <!--
   太田ファーム 養鶏記録アプリ — スマホ画面
+  index.html  v0.1.12  (2026-12-20)
+    ・月次レポートを追加（仕様書 v1.4「月次レポート（産卵率・破卵率・死鶏率）」）
+      メニューに6つ目のタブ「月次」。月を ◀ ▶ で切り替え（記録のある月だけ）。今月は今日まで
+      全体・農場ごと・ロットごとに、産卵率（全体／50%以上の群）・破卵率・死鶏率・産卵数・死鶏
+      集計は Code.gs v0.1.12 の monthly（一覧・グラフと同じ羽数の数え方）。画面は描くだけ
+      保存・削除・元に戻す・換羽の変更のあとは取り直す。それ以外は5分間使い回す
+    ・メニューを6つにしたため、タブの文字とアイコンを少し小さくした
+    ・Code.gs v0.1.12 が必要（古いサーバーでは月次タブに「サーバーの更新が必要」と出るだけで、他は動く）
   index.html  v0.1.11  (2026-12-08)
     ・数人で同時に使っても重くならないように（「重くて固まったまま動かない」12/8 連絡）
       - 1日分の記録を1回の通信で読む（Code.gs v0.1.11 の day。今まで2回。古いサーバーなら今まで通り2回）
@@ -300,6 +308,24 @@ summary::-webkit-details-marker{display:none}
 .gtable small{font-size:15px;color:var(--sub);margin-left:2px}
 .gtable td small.d{display:block;margin-left:0}
 
+/* 月次（v0.1.12） */
+.mobar{display:grid;grid-template-columns:var(--tap) minmax(0,1fr) var(--tap);gap:8px;margin:14px 12px 0}
+.mobar .dbtn{background:var(--paper);color:var(--bordeaux);border:2px solid var(--line)}
+.mobar .mlabel{min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.25;text-align:center}
+.mobar .mlabel b{font-size:var(--fs-l);color:var(--bordeaux)}
+.mobar .mlabel small{font-size:18px;color:var(--sub)}
+.mo-farm{margin:18px 12px 6px;padding:8px 12px;border-radius:12px;background:var(--gold-lt)}
+.mo-farm h3{font-size:var(--fs)}
+.mo-farm .kv div{color:var(--ink)}
+.mrow{background:var(--paper);border-radius:16px;border-left:10px solid var(--gold);padding:10px 14px;margin:0 12px 10px}
+.mrow.low{border-left-color:var(--line)}
+.mrow h4{font-size:var(--fs-l);display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;line-height:1.3}
+.mrow h4 small{font-size:var(--fs-s);color:var(--sub);font-weight:500}
+.mrow h4 em{font-style:normal;font-size:20px;background:var(--warn-bg);border-radius:8px;padding:0 8px}
+.mrow h4 em.f{background:none;border:2px solid var(--line);color:var(--sub);font-weight:500}
+.mrow .mmeta{font-size:18px;color:var(--sub);margin-top:4px}
+.tot b.alert{color:var(--err)}
+
 /* 管理 */
 .card{margin:16px 12px;background:var(--paper);border-radius:20px;padding:16px;border:2px solid var(--line)}
 .card h3{font-size:var(--fs);color:var(--bordeaux);margin-bottom:8px}
@@ -323,12 +349,12 @@ summary::-webkit-details-marker{display:none}
 .hist .act.delete{background:var(--err);color:#fff}
 
 /* ボトムナビ（固定枠の最下段。position:fixed は使わない） */
-.tabs{flex:none;position:relative;z-index:30;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:var(--paper);border-top:3px solid var(--gold);padding:0 env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+.tabs{flex:none;position:relative;z-index:30;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));background:var(--paper);border-top:3px solid var(--gold);padding:0 env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
 #scr-app.inputting .tabs{display:none}
-.tab{min-width:0;min-height:84px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--sub);font-size:clamp(15px,4.3vw,22px);font-weight:700;white-space:nowrap}
-.tab svg{flex:none;width:34px;height:34px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.tab{min-width:0;min-height:84px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--sub);font-size:clamp(13px,3.7vw,20px);font-weight:700;white-space:nowrap}
+.tab svg{flex:none;width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .tab[aria-current="page"]{color:var(--bordeaux);background:var(--gold-lt)}
-@media (min-width:800px){.tabs{grid-template-columns:repeat(5,150px);justify-content:center}}
+@media (min-width:800px){.tabs{grid-template-columns:repeat(6,130px);justify-content:center}}
 /* 横向きスマホ・高さの低いPC画面 */
 @media (max-height:520px){
   .tab{min-height:56px;flex-direction:row;gap:8px}
@@ -538,6 +564,16 @@ summary::-webkit-details-marker{display:none}
       <div id="gBody"></div>
     </section>
 
+    <!-- 月次（v0.1.12） -->
+    <section id="tab-monthly" class="tabpane hidden">
+      <div class="mobar">
+        <button id="moPrev" class="dbtn" type="button" aria-label="前の月">◀</button>
+        <div class="mlabel"><b id="moLabel" class="num"></b><small id="moSpan" class="num"></small></div>
+        <button id="moNext" class="dbtn" type="button" aria-label="次の月">▶</button>
+      </div>
+      <div id="moBody"></div>
+    </section>
+
     <!-- 管理 -->
     <section id="tab-admin" class="tabpane hidden">
       <div class="card">
@@ -602,6 +638,9 @@ summary::-webkit-details-marker{display:none}
     <button class="tab" data-tab="graph">
       <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 5v22h22"/><path d="M9 21l6-7 5 4 7-9"/></svg>グラフ
     </button>
+    <button class="tab" data-tab="monthly">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="5" y="7" width="22" height="20" rx="3"/><path d="M5 13h22M11 4v6M21 4v6"/><path d="M10 18h3M15 18h3M20 18h2M10 22h3M15 22h3"/></svg>月次
+    </button>
     <button class="tab" data-tab="admin">
       <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="11" cy="16" r="5"/><path d="M16 16h11M23 16v4M27 16v3"/></svg>管理
     </button>
@@ -631,7 +670,7 @@ summary::-webkit-details-marker{display:none}
 const CONFIG = {
   // ※GAS「デプロイを管理」から末尾まで再コピーして貼り替えること
   APP_URL: 'https://script.google.com/macros/s/AKfycbxI9H45javTzvENCldrMK3-Mkp14Jf8foAD-5B0mGaKzgT0VfQ1jJ7W6tcg8tioqSZ4SQ/exec',
-  APP_VERSION: '0.1.11',
+  APP_VERSION: '0.1.12',
   TIMEOUT_MS: 30000,               // 読み込みの待ち時間
   WRITE_TIMEOUT_MS: 50000,         // 保存・削除・復元の待ち時間（サーバーの順番待ち20秒＋処理の分）
   SLOW_MSG_MS: 6000,               // これ以上かかったら「混み合っています」と出す
@@ -646,6 +685,7 @@ const CONFIG = {
   REFRESH_MIN_MS: 15000,           // 裏での取り直しは15秒に1回まで（アプリの切り替えのたびに読みに行かない）
   HISTORY_PAGE: 50,
   GRAPH_CACHE_MS: 5 * 60 * 1000,   // グラフの集計を取り直す間隔（保存・削除したときはすぐ取り直す）
+  MONTHLY_CACHE_MS: 5 * 60 * 1000, // 月次の集計を取り直す間隔（保存・削除したときはすぐ取り直す）
   GRAPH_DAYS: [30, 60, 90],        // 日々の産卵数で選べる日数
   GRAPH_AVG_MIN: 4,
   FARM_ORDER: ['本社', '第2農場'],
@@ -698,7 +738,9 @@ const S = {
   // グラフ：lot＝表示中のロット、view＝perf（産卵成績）／daily（日々の産卵数）、data・at＝ロットごとの集計と取得時刻
   g: { lot: null, view: 'perf', span: CONFIG.GRAPH_SPAN, days: 30, mode: 'count', data: {}, at: {}, token: 0, loading: false, err: null, molt: 'last' },
   // 強制換羽の登録（管理タブ）：lot＝選んだロット、list＝そのロットの換羽（開始日の古い順）、edit＝直している換羽（新規は {}）
-  m: { lot: null, list: null, edit: null, token: 0, err: '' }
+  m: { lot: null, list: null, edit: null, token: 0, err: '' },
+  // 月次（v0.1.12）：ym＝表示中の月、data・at＝月ごとの集計と取得時刻
+  mo: { ym: null, data: {}, at: {}, token: 0, err: null, months: null }
 };
 
 const $ = function (id) { return document.getElementById(id); };
@@ -1083,6 +1125,7 @@ async function onResume() {
   // 15秒以内に読んだばかりなら、今の表示のまま（アプリの切り替えのたびにサーバーへ行かない）
   if (S.tab === 'list') loadSummary();
   else if (S.tab === 'graph') loadGraph();
+  else if (S.tab === 'monthly') loadMonthly();
   else refreshDay();
 }
 document.addEventListener('visibilitychange', function () {
@@ -1128,12 +1171,13 @@ function switchTab(tab) {
   document.querySelectorAll('.tab').forEach(function (b) {
     if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
-  $('top').classList.toggle('no-date', tab === 'admin' || tab === 'graph'); // グラフは日付を使わない
+  $('top').classList.toggle('no-date', tab === 'admin' || tab === 'graph' || tab === 'monthly'); // グラフ・月次は日付を使わない
   renderHeader();
   updateMode();
   if (tab === 'list') loadSummary();
   if (tab === 'admin') renderAdmin();
   if (tab === 'graph') openGraph();
+  if (tab === 'monthly') openMonthly();
   if (KIND[tab]) refreshDay();
   mainEl.scrollTop = 0;
 }
@@ -1523,13 +1567,13 @@ function upsertLocal(kind, rec) {
   const arr = kind === 'egg' ? S.eggs : S.deaths;
   const i = arr.findIndex(function (r) { return sameId(r.recordId, rec.recordId); });
   if (i >= 0) arr[i] = rec; else arr.unshift(rec);
-  S.summaryDate = null; S.g.at = {};
+  S.summaryDate = null; S.g.at = {}; S.mo.at = {};
 }
 function removeLocal(kind, id) {
   const arr = kind === 'egg' ? S.eggs : S.deaths;
   const i = arr.findIndex(function (r) { return sameId(r.recordId, id); });
   if (i >= 0) arr.splice(i, 1);
-  S.summaryDate = null; S.g.at = {};
+  S.summaryDate = null; S.g.at = {}; S.mo.at = {};
 }
 
 async function saveRecord(kind, data) {
@@ -2374,6 +2418,142 @@ function dailyHtml(d) {
 }
 
 // ============================================================
+// 月次レポート（v0.1.12・仕様書 v1.4「月次レポート（産卵率・破卵率・死鶏率）」）
+//   集計は Code.gs の monthly が行う（一覧・グラフと同じ羽数の数え方）。ここでは描くだけ
+//   産卵率＝記録のある日の産卵数の合計 ÷ 当日朝の羽数の合計（換羽中で産卵ゼロの日は除く）
+//   破卵率＝破卵 ÷ 産卵数（破卵を記録した記録だけ）／死鶏率＝月内の死鶏 ÷ 月初の羽数
+// ============================================================
+function thisMonth() { return ((S.boot && S.boot.today) || jstToday() || '').slice(0, 7); }
+function ymLabel(ym) { const p = ym.split('-').map(Number); return p[0] + '年' + p[1] + '月'; }
+function ymShift(ym, n) {
+  const p = ym.split('-').map(Number);
+  const d = new Date(Date.UTC(p[0], p[1] - 1 + n, 1));
+  return d.toISOString().slice(0, 7);
+}
+function pct(v, places) { return v === null || v === undefined ? '—' : Number(v).toFixed(places); }
+// 率のセル：値があれば「<b>12.3</b>%」、なければ「<b>—</b>」（「—%」にしない）
+function pctB(v, places) { return v === null || v === undefined ? '<b>—</b>' : '<b>' + esc(Number(v).toFixed(places)) + '</b>%'; }
+
+function openMonthly() {
+  if (!S.mo.ym || S.mo.ym > thisMonth()) S.mo.ym = thisMonth();
+  renderMonthly();
+  loadMonthly();
+}
+
+// force=true：5分以内でも取り直す
+async function loadMonthly(force) {
+  const ym = S.mo.ym;
+  if (!ym || !S.key) return;
+  const have = !!S.mo.data[ym];
+  if (have && !force && S.mo.at[ym] && Date.now() - S.mo.at[ym] < CONFIG.MONTHLY_CACHE_MS) return;
+  const token = ++S.mo.token;
+  S.mo.err = null;
+  if (!have) renderMonthly();
+  try {
+    const d = await api('monthly', { ym: ym });
+    if (token !== S.mo.token) return;
+    S.mo.data[ym] = d; S.mo.at[ym] = Date.now();
+    if (d.months && d.months.length) S.mo.months = d.months;
+  } catch (err) {
+    if (token !== S.mo.token) return;
+    if (err.code === 'UNKNOWN_ACTION') S.mo.err = 'サーバーの更新（Code.gs v0.1.12）がまだのため、月次レポートを表示できません。管理者に連絡してください';
+    else if (have && isNetErr(err)) { /* 裏の取り直しの通信失敗は、今の表示を残す */ }
+    else { S.mo.err = err.message; handleErr(err); }
+  } finally {
+    if (token === S.mo.token && S.tab === 'monthly' && S.mo.ym === ym) renderMonthly();
+  }
+}
+
+function moveMonth(n) {
+  const next = ymShift(S.mo.ym, n);
+  const first = S.mo.months && S.mo.months.length ? S.mo.months[0] : null;
+  if (next > thisMonth() || (first && next < first)) return;
+  S.mo.ym = next;
+  S.mo.err = null;
+  renderMonthly();
+  loadMonthly();
+}
+$('moPrev').addEventListener('click', function () { moveMonth(-1); });
+$('moNext').addEventListener('click', function () { moveMonth(1); });
+
+// 全体・農場の合計の箱
+function moTotalsHtml(t, cfg) {
+  const hi = cfg.hiRate;
+  return '<div class="totals">' +
+    '<div class="tot"><small>産卵率（全体）</small><b class="num">' + (t.layingRate === null ? '—' : esc(pct(t.layingRate, 1)) + '<i>%</i>') + '</b></div>' +
+    '<div class="tot"><small>産卵率（' + esc(hi) + '%以上の群）</small><b class="num">' + (t.hiRate === null ? '—' : esc(pct(t.hiRate, 1)) + '<i>%</i>') + '</b></div>' +
+    '<div class="tot"><small>破卵率</small><b class="num">' + (t.brokenRate === null ? '—' : esc(pct(t.brokenRate, 2)) + '<i>%</i>') + '</b></div>' +
+    '<div class="tot"><small>死鶏率</small><b class="num">' + (t.deadRate === null ? '—' : esc(pct(t.deadRate, 2)) + '<i>%</i>') + '</b></div>' +
+    '<div class="tot"><small>産卵数の合計</small><b class="num">' + esc(fmt(t.eggs)) + '<i>個</i></b></div>' +
+    '<div class="tot"><small>死鶏の合計</small><b class="num">' + esc(fmt(t.dead)) + '<i>羽</i></b></div>' +
+    '<div class="tot wide"><small>' + (t.lowLots.length ? esc(hi) + '%以上の群から除いた群：' + t.lowLots.map(function (x) { return '<span class="ph">' + esc(x) + '</span>'; }).join('・') : esc(hi) + '%未満の群はありません') + '</small></div>' +
+    '</div>';
+}
+
+function renderMonthly() {
+  const ym = S.mo.ym;
+  if (!ym) return;
+  const first = S.mo.months && S.mo.months.length ? S.mo.months[0] : null;
+  $('moLabel').textContent = ymLabel(ym);
+  $('moPrev').disabled = !!(first && ym <= first);
+  $('moNext').disabled = ym >= thisMonth();
+  const d = S.mo.data[ym];
+  $('moSpan').textContent = d ? md(d.from) + '〜' + md(d.to) + (d.partial ? '（今日まで）' : '') : '';
+  const box = $('moBody');
+  const err = S.mo.err ? '<p class="note-box">' + esc(S.mo.err) + '</p>' : '';
+  if (!d) { box.innerHTML = err || '<p class="empty">読み込んでいます…</p>'; return; }
+  if (!d.lots.length) { box.innerHTML = err + '<p class="empty">この月に表示するロットはありません</p>'; return; }
+
+  const cfg = d.config;
+  const rank = function (f) { const i = CONFIG.FARM_ORDER.indexOf(f); return i < 0 ? 99 : i; };
+  const farms = d.farms.slice().sort(function (a, b) { return (rank(a.farm) - rank(b.farm)) || String(a.farm).localeCompare(String(b.farm), 'ja'); });
+
+  let html = err + '<h3 class="lead" style="margin-bottom:0">全体（' + esc(d.total.lots) + 'ロット）</h3>' + moTotalsHtml(d.total, cfg);
+
+  farms.forEach(function (f) {
+    html += '<div class="mo-farm"><h3>' + esc(f.farm) + '（' + esc(f.lots) + 'ロット）</h3><div class="kv num">' +
+      '<div>産卵率 ' + pctB(f.layingRate, 1) + '</div>' +
+      '<div>' + esc(cfg.hiRate) + '%以上 ' + pctB(f.hiRate, 1) + '</div>' +
+      '<div>破卵率 ' + pctB(f.brokenRate, 2) + '</div>' +
+      '<div>死鶏率 ' + pctB(f.deadRate, 2) + '</div>' +
+      '<div>産卵 <b>' + esc(fmt(f.eggs)) + '</b>個</div>' +
+      '<div>死鶏 <b>' + esc(fmt(f.dead)) + '</b>羽</div>' +
+      '</div></div>';
+    d.lots.filter(function (l) { return l.farm === f.farm; })
+      .sort(function (a, b) { return String(a.lotName).localeCompare(String(b.lotName), 'ja', { numeric: true }); })
+      .forEach(function (l) {
+        const low = l.layingRate === null || l.layingRate < cfg.hiRate;
+        const tags = (l.molts.length ? '<em>換羽 ' + esc(l.molts.join('・')) + '</em>' : '') +
+          (l.status === 'closed' ? '<em class="f">終了 ' + esc(md(l.to)) + '</em>' : '') +
+          (l.partial && l.status !== 'closed' && l.from > d.from ? '<em class="f">' + esc(md(l.from)) + '〜</em>' : '');
+        const meta = [];
+        meta.push('産卵の記録 ' + l.eggDays + ' / ' + l.days + '日');
+        if (l.moltDays && l.rateDays < l.eggDays) meta.push('換羽中で産卵ゼロの ' + (l.eggDays - l.rateDays) + '日は産卵率から除いています');
+        if (l.missing && l.missing.initialCount) meta.push('入舎羽数が未登録のため、産卵率・死鶏率は出せません');
+        html += '<div class="mrow' + (low ? ' low' : '') + '"><h4>' + esc(l.lotName) + '<small>' + esc(l.house) + '号舎 ' + esc(BREED[l.breed] || l.breed) + '</small>' + tags + '</h4>' +
+          '<div class="kv num">' +
+          '<div>産卵率 ' + pctB(l.layingRate, 1) + '</div>' +
+          '<div>破卵率 ' + pctB(l.brokenRate, 2) + '</div>' +
+          '<div>死鶏率 ' + pctB(l.deadRate, 2) + '</div>' +
+          '<div>死鶏 <b>' + esc(fmt(l.dead)) + '</b>羽</div>' +
+          '<div>産卵 <b>' + esc(fmt(l.eggs)) + '</b>個</div>' +
+          '<div>羽数 <b>' + esc(fmt(l.birdsStart)) + '</b>→' + esc(fmt(l.birdsEnd)) + '</div>' +
+          '</div><p class="mmeta">' + esc(meta.join('／')) + '</p></div>';
+      });
+  });
+
+  const notes = [
+    '産卵率＝記録のある日の産卵数の合計 ÷ その日の朝の羽数の合計。換羽中で産卵ゼロの日は除きます（グラフと同じ）。',
+    '破卵率＝破卵 ÷ 産卵数。破卵を記録した日だけで計算します。記録がない群は「—」です。',
+    '死鶏率＝その月の死鶏 ÷ 月初めの羽数。月の途中で入った群・終わった群は、その群の最初の日の朝の羽数で割ります。',
+    '農場・全体の率は、各群の率の平均ではなく、合計どうしで割っています。' + cfg.hiRate + '%以上の群は、その月の産卵率で分けています。'
+  ];
+  if (d.partial) notes.unshift('今月は ' + md(d.to) + ' までの集計です。');
+  html += notes.map(function (n) { return '<p class="gnote" style="margin:8px 16px 0">' + esc(n) + '</p>'; }).join('');
+  box.innerHTML = html;
+}
+
+// ============================================================
 // 管理
 // ============================================================
 function renderAdmin() {
@@ -2487,7 +2667,7 @@ $('histList').addEventListener('click', async function (e) {
   try {
     await api('restore', { sheet: h.sheetName, id: h.recordId, pin: S.admin.pin }, { loading: '元に戻しています…' });
     toast('元に戻しました：' + lotLabel(rec.lotId) + (rec.date ? ' ' + fmtDate(rec.date) : ''), 'ok');
-    S.summaryDate = null; S.g.at = {};
+    S.summaryDate = null; S.g.at = {}; S.mo.at = {};
     loadHistory();
     loadDay();
   } catch (err) { handleErr(err); }
@@ -2620,6 +2800,7 @@ function moltErr(err) {
 async function afterMoltChange() {
   S.summaryDate = null;
   S.g.at = {};
+  S.mo.at = {};
   loadMoltList();
   if (S.admin) loadHistory();
   try {
@@ -2710,7 +2891,7 @@ $('admMolt').addEventListener('input', function (e) {
 
 // 通信の失敗の記録（新しい順）
 const NET_ACT_JA = { bootstrap: '起動', day: '入力済みの読み込み', list: '読み込み', summary: '一覧', chart: 'グラフ',
-  create: '保存', update: '上書き保存', delete: '削除', restore: '元に戻す', verifyAdmin: 'PIN確認', history: '履歴' };
+  create: '保存', update: '上書き保存', delete: '削除', restore: '元に戻す', verifyAdmin: 'PIN確認', history: '履歴', monthly: '月次' };
 function renderNetLog() {
   let list = [];
   try { list = JSON.parse(ls.get(NET_LOG_KEY) || '[]'); } catch (e) { list = []; }
