@@ -3,7 +3,7 @@
   "short_name": "養鶏記録",
   "start_url": "./",
   "scope": "./",
-  "display": "browser",
+  "display": "minimal-ui",
   "background_color": "#FDCB45",
   "theme_color": "#8B2635",
   "icons": [
